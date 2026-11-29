@@ -4507,3 +4507,31 @@ test('the footer shows background work as a trailing bg: part, and drops it when
     assert.equal(/bg:/.test(lastFrame() ?? ''), false, projectLine());
   });
 });
+
+test('a bare /datagraph opens an on/off list under the input box; picking off hides the graph and Esc changes nothing', async () => {
+  await withTempDir(async (dir) => {
+    let exposed = true;
+    const calls: boolean[] = [];
+    const codeGraph = {
+      component: { status: () => ({ phase: 'ready' }), isExposed: () => exposed },
+      setExposed: (on: boolean) => { calls.push(on); exposed = on; },
+    } as unknown as CodeGraphSession;
+    const { lastFrame, stdin } = await setup({ dir, codeGraph });
+    await submit(stdin, '/datagraph');
+    assert.match(lastFrame() ?? '', /Code Graph for the model/);
+    assert.match(lastFrame() ?? '', /on - the model gets the code_graph tool.*\(current\)/);
+    stdin.write(DOWN);
+    await new Promise((r) => setTimeout(r, 50));
+    stdin.write(ENTER);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(calls, [false]);
+    assert.match(lastFrame() ?? '', /Code Graph off - the next request uses grep, glob and read only/);
+
+    await submit(stdin, '/datagraph');
+    assert.match(lastFrame() ?? '', /off - grep, glob and read only.*\(current\)/);
+    stdin.write(ESCAPE);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(calls, [false]);
+    assert.match(lastFrame() ?? '', /Code Graph unchanged \(off\)\./);
+  });
+});

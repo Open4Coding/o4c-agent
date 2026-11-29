@@ -153,7 +153,7 @@ keeps your reason with it, so a later search that finds it - and `/reflect` - se
 
 ## `/datagraph`
 
-Show or hide the code graph from the model: `/datagraph on`, `/datagraph off`. Off, the model uses grep,
+Show or hide the code graph from the model: `/datagraph` opens an on/off list (the current state is marked), or type `/datagraph on` / `/datagraph off`. Off, the model uses grep,
 glob and reading files only; the index keeps updating either way.
 
 ## `/undo`

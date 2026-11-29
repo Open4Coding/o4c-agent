@@ -2720,17 +2720,20 @@ export function App({
         }
       } else if (input === '/datagraph' || input.startsWith('/datagraph ')) {
         pushBlock([userLine(input)]);
-        const typed = input.slice('/datagraph'.length).trim().toLowerCase();
+        let typed = input.slice('/datagraph'.length).trim().toLowerCase();
+        const current = codeGraph?.component.isExposed() ? 'on' : 'off';
+        if (codeGraph && !typed) {
+          // Bare: pick on or off from a list under the input box, the current state marked.
+          typed =
+            (await pickChoice('Code Graph for the model (↑/↓, Enter, Esc to cancel):', [
+              { key: 'on', label: `on - the model gets the code_graph tool and notes on grep/read results${current === 'on' ? ' (current)' : ''}` },
+              { key: 'off', label: `off - grep, glob and read only; indexing keeps running${current === 'off' ? ' (current)' : ''}` },
+            ])) ?? '';
+        }
         if (!codeGraph) {
           pushBlock([infoLine('The Code Graph is not running in this session (it needs a trusted project).')]);
         } else if (!typed) {
-          pushBlock([
-            infoLine(
-              codeGraph.component.isExposed()
-                ? 'Code Graph is on: the model gets the code_graph tool and notes on grep/read results. /datagraph off hides it.'
-                : 'Code Graph is off: the model uses grep, glob and read only. It keeps indexing in the background; /datagraph on shows it again.',
-            ),
-          ]);
+          pushBlock([infoLine(`Code Graph unchanged (${current}).`)]);
         } else if (typed === 'on' || typed === 'off') {
           const on = typed === 'on';
           codeGraph.setExposed(on);

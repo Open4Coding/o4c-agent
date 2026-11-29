@@ -255,7 +255,7 @@ export const COMMANDS: CommandInfo[] = [
     name: '/datagraph',
     select: 'run',
     description:
-      'Show or hide the Code Graph from the model: /datagraph on, /datagraph off. ' +
+      'Show or hide the Code Graph from the model: pick on or off from the list, or type /datagraph on or /datagraph off. ' +
       'Off uses grep, glob and read only; indexing keeps running either way.',
   },
   {
