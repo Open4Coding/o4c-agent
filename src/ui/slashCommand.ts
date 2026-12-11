@@ -512,6 +512,11 @@ export const COMMANDS: CommandInfo[] = [
     description: 'Choose hidden commands to show in the bare / list too (toggle one at a time; Esc when done).',
   },
   {
+    name: '/version',
+    select: 'run',
+    description: 'Which o4c version this is, how it was installed (npm or the standalone exe), and the Node and OS it runs on.',
+  },
+  {
     name: '/update',
     description: 'Is there a newer o4c? Asks npm and GitHub (only when you run this - never on its own) and says how to update. Installs nothing.',
   },

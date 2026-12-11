@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSplashText } from '../ui/splash.js';
+import { buildSplashText, versionReport } from '../ui/splash.js';
 
 test('buildSplashText includes the word-mark, location, provider/model, and mode', () => {
   const text = buildSplashText({
@@ -37,4 +37,19 @@ test('baseUrl is omitted entirely when not given (anthropic)', () => {
   });
 
   assert.doesNotMatch(text, /·.*·/); // never a second separator when there's no baseUrl segment
+});
+
+test('the version sits to the right of the word-mark\'s bottom row', () => {
+  const text = buildSplashText({ location: '/p', provider: 'local', model: 'm', modeLabel: 'Manual', version: '0.3.12' });
+  const rows = text.split('\n');
+  assert.equal(rows[4], '█████      █  █████  v0.3.12');
+  assert.ok(!rows.slice(0, 4).some((r) => r.includes('v0.3.12')), 'only on the bottom row');
+});
+
+test('/version names the version, the install kind, Node and the OS', () => {
+  assert.equal(
+    versionReport('0.3.12', true, 'v26.9.0', 'win32 x64'),
+    'o4c 0.3.12 - standalone exe\nNode v26.9.0 · win32 x64\nNewer one out? /update checks npm and GitHub.',
+  );
+  assert.match(versionReport('0.3.12', false, 'v24.0.0', 'linux x64'), /^o4c 0\.3\.12 - npm install/);
 });

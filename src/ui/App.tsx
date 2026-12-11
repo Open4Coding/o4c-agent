@@ -155,7 +155,8 @@ import { DEFAULT_STEP_LIMIT, describeStepLimit, parseStepLimit, resolveStepLimit
 import type { UsageStore } from '../session/usageStore.js';
 import type { CodeGraphSession } from '../graph/startup.js';
 import { HIGHLIGHT_COLOR_NAMES, isValidHighlightColor, resolveHighlightColor, SELECTED_ROW_BACKGROUND, SELECTED_ROW_TEXT } from './highlightColor.js';
-import { buildSplashText } from './splash.js';
+import { buildSplashText, versionReport } from './splash.js';
+import { packageVersion } from '../packageRoot.js';
 import type { Tool } from '../tools/types.js';
 import type { CompletionRequest, CompletionResponse, Message } from '../providers/types.js';
 import { estimateTextTokens, withoutUnansweredToolCalls, type ContextEntry } from '../agent/contextEntry.js';
@@ -895,6 +896,7 @@ export function App({
           modeLabel: modeInfo('manual').label,
           // probeServer is set for any local server, the built-in one or a named one.
           baseUrl: provider === 'local' || probeServer ? baseUrl : undefined,
+          version: packageVersion(),
         }),
       },
       {
@@ -2242,6 +2244,9 @@ export function App({
             break;
           }
         }
+      } else if (commandName(input) === '/version') {
+        // Which o4c this is, and how it was installed - what a bug report or /update needs.
+        pushBlock([userLine(input), infoLine(versionReport())]);
       } else if (commandName(input) === '/copy') {
         // E9: a reply to the clipboard - /copy is the last one, /copy 2 the one before.
         pushBlock([userLine(input)]);

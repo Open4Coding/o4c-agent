@@ -181,6 +181,11 @@ trailer unless config `commitTrailer` sets one. `/commit <hint>` steers the mess
 Copy the last reply to the clipboard; `/copy 2` the one before. Uses the system clipboard and, for SSH,
 the terminal's OSC 52.
 
+## `/version`
+
+Which o4c this is (also shown beside the O4C mark at startup), whether it is an npm install or the
+standalone exe, and the Node version and OS under it. Same version as `o4c --version`.
+
 ## `/update`
 
 Ask npm and GitHub whether a newer o4c is out and say how to update. Only when you run it - o4c never

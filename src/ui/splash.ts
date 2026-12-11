@@ -1,3 +1,6 @@
+import { packageVersion } from '../packageRoot.js';
+import { isSingleExecutable } from '../sea.js';
+
 /**
  * The startup splash header - an "O4C" ASCII word-mark plus a snapshot of what this session is
  * actually running against (location, provider/model, starting mode). Rendered once into the
@@ -28,6 +31,8 @@ export interface SplashInfo {
    * endpoint, not something a user configured or would recognize as meaningful here. */
   baseUrl?: string;
   modeLabel: string;
+  /** o4c's own version, drawn to the right of the word-mark's bottom row. */
+  version?: string;
 }
 
 export function buildSplashText(info: SplashInfo): string {
@@ -35,5 +40,22 @@ export function buildSplashText(info: SplashInfo): string {
     ? `${info.provider} · ${info.model} · ${info.baseUrl}`
     : `${info.provider} · ${info.model}`;
 
-  return [WORD_MARK, '', info.location, providerLine, `Mode: ${info.modeLabel}`].join('\n');
+  // The version sits on the word-mark's baseline, like a label set beside a logo.
+  const rows = WORD_MARK.split('\n');
+  if (info.version) rows[rows.length - 1] += `  v${info.version}`;
+  return [rows.join('\n'), '', info.location, providerLine, `Mode: ${info.modeLabel}`].join('\n');
+}
+
+/** `/version`'s answer: o4c's version, how it was installed, and the Node and OS under it. */
+export function versionReport(
+  version = packageVersion(),
+  exe = isSingleExecutable(),
+  node = process.version,
+  os = `${process.platform} ${process.arch}`,
+): string {
+  return [
+    `o4c ${version} - ${exe ? 'standalone exe' : 'npm install'}`,
+    `Node ${node} · ${os}`,
+    'Newer one out? /update checks npm and GitHub.',
+  ].join('\n');
 }
