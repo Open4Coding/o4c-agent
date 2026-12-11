@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import stringWidth from 'string-width';
-import { findHistoryMatch, InputBox, resetPasteStoreForTests, sanitizeInputText } from '../ui/InputBox.js';
+import { findHistoryMatch, fitHint, InputBox, resetPasteStoreForTests, sanitizeInputText } from '../ui/InputBox.js';
 
 // The collapsed-paste store is module scope (see resetPasteStoreForTests' own comment), so without
 // this one test's submit empties it out from under the next one.
@@ -1350,4 +1350,23 @@ test('an expanded draft comes back expanded after browsing history', async () =>
   await press(stdin, DOWN);
   const back = await frameWith(lastFrame, 'row 39');
   assert.equal(back.split('\n').length, expandedRows, 'same height as before - still expanded');
+});
+
+test('a hint shows dimmed after the prompt only while the box is empty, and is never submitted', async () => {
+  const submitted: string[] = [];
+  const { stdin, lastFrame } = render(
+    React.createElement(InputBox, { prompt: 'gheWebsite> ', hint: 'octo-corp.ghe.com', onSubmit: (v) => submitted.push(v) }),
+  );
+  await tick();
+  assert.match(lastFrame() ?? '', /gheWebsite> +octo-corp\.ghe\.com/);
+  await type(stdin, 'acme');
+  assert.equal((lastFrame() ?? '').includes('octo-corp'), false, 'typing replaces the hint');
+  await press(stdin, ENTER);
+  assert.deepEqual(submitted, ['acme']);
+});
+
+test('fitHint cuts a hint to the room left on the row', () => {
+  assert.equal(fitHint('octo-corp.ghe.com', 40), 'octo-corp.ghe.com');
+  assert.equal(fitHint('octo-corp.ghe.com', 6), 'octo-…');
+  assert.equal(fitHint('octo-corp.ghe.com', 1), '');
 });

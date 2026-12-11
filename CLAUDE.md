@@ -44,6 +44,18 @@ picker, and any future one) follows these rules:
 - Do not start a command description with the picker's own title text: tests (and people) detect a picker by its
   title, and the `/set` list shows every description.
 
+## Typed answers: a named prompt and a hint
+
+When a slash command (or anything else of o4c's own) asks the user to type a value, the input box must say what
+goes there. Pass an `AskField` (`src/tools/askUser.ts`) as the ask handler's last argument:
+
+- `label`: a short camelCase name for the value, shown as the prompt - `gheWebsite>`, `apiKey>`, `modelId>`,
+  `endpointName>` - never the bare `answer>` (that is left for the model's own `ask_user` questions).
+- `hint`: dimmed in the empty box - an example value (`octo-corp.ghe.com`) and/or what Enter alone does
+  (`Enter for "copilot"`). Keep it to one short line; it is cut to the row.
+
+The question line above the box still explains the why; the label and hint are for the moment of typing.
+
 ## Every database and table gets a `/view-` command
 
 David's rule (2026-11-01): whenever a database or a table is created - a new `.db` file, a new

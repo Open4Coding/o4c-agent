@@ -3305,7 +3305,10 @@ test('a choice from a list stays in the transcript after the list closes', async
     await waitFor(() => (lastFrame() ?? '').includes('Which kind of endpoint?'));
     stdin.write(ENTER);
     await waitFor(() => (lastFrame() ?? '').includes('Which kind of endpoint? → Local AI server'));
-    await waitFor(() => (lastFrame() ?? '').includes('answer>'));
+    // o4c's own question names what it wants and hints at it, instead of a bare `answer>`.
+    await waitFor(() => (lastFrame() ?? '').includes('serverUrl>'));
+    assert.match(lastFrame() ?? '', /serverUrl> +http:\/\/192\.168\.1\.20:8080/);
+    assert.equal((lastFrame() ?? '').includes('answer>'), false);
     stdin.write(ESCAPE);
   });
 });

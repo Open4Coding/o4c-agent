@@ -1,3 +1,4 @@
+import type { AskField } from '../tools/askUser.js';
 /**
  * MCP elicitation (plan 0006 G7): a server asking the USER for something mid-call - a form of a few
  * fields, or (URL mode) a page to visit, such as a sign-in. o4c always asks first whether to answer
@@ -5,7 +6,7 @@
  * (a headless run), the answer is "decline". Nothing the server sends is shown as anything but the
  * server's own request, named as coming from it.
  */
-export type Ask = (question: string, options: string[]) => Promise<string | undefined>;
+export type Ask = (question: string, options: string[], field?: AskField) => Promise<string | undefined>;
 
 export interface ElicitParams {
   mode?: 'form' | 'url';
@@ -40,7 +41,11 @@ export async function elicit(serverId: string, params: ElicitParams, ask: Ask | 
     const label = `${field.title ?? name}${field.description ? ` - ${field.description}` : ''}${required.has(name) ? '' : ' (optional - empty to skip)'}`;
     const options =
       field.type === 'boolean' ? ['yes', 'no'] : Array.isArray(field.enum) ? field.enum.map(String) : [];
-    const answer = await ask(`"${serverId}" - ${label}`, options);
+    // The prompt names the field (`email>`), and the hint says what kind of answer fits.
+    const hint = [field.type === 'number' || field.type === 'integer' ? 'a number' : '', required.has(name) ? '' : 'Enter to skip']
+      .filter(Boolean)
+      .join(' · ');
+    const answer = await ask(`"${serverId}" - ${label}`, options, { label: name, ...(hint ? { hint } : {}) });
     if (answer === undefined) return { action: 'cancel' };
     const text = answer.trim();
     if (!text) {

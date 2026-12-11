@@ -215,7 +215,7 @@ import { walkFiles } from '../tools/searchUtils.js';
 import { describeSampling, samplingFor } from '../agent/sampling.js';
 import { describeJob, getJob, killJob, listJobs, ownerPid } from '../tools/jobs.js';
 import { currentShell, setShell, SHELL_CONFIG_KEY } from '../tools/shell.js';
-import { setAskUserHandler } from '../tools/askUser.js';
+import { setAskUserHandler, type AskField } from '../tools/askUser.js';
 import { draftO4cMd, scanProject } from '../session/projectScan.js';
 import { activeMemoryStores } from '../session/memories.js';
 import { parseLessons, recentTasks, reflectPrompt, REFLECT_SCHEMA } from '../session/reflect.js';
@@ -1014,6 +1014,8 @@ export function App({
   // The question being answered, shown over the input box, which prompts `answer>` meanwhile: a plain
   // `>` looked like the normal prompt, and a task typed there became the answer.
   const [askingFor, setAskingFor] = useState<string | undefined>(undefined);
+  // o4c's own question names what it wants: `gheWebsite>` and a dimmed hint, not a bare `answer>`.
+  const [askingField, setAskingField] = useState<AskField | undefined>(undefined);
 
   // undefined = no session persisted yet (fresh start, or just after /clear). Set once the first
   // turn autosaves successfully, or immediately on mount by a /resume restart handoff; reused on
@@ -3474,15 +3476,15 @@ export function App({
           const s = usable.find((x) => `server:${x.url}` === pick)!;
           choice = { provider: 'local', baseUrl: s.url, model: s.models[0] };
           if (s.state === 'needs-key') {
-            const key = ask ? await ask(`The server at ${s.url} needs an API key. Paste it (it is saved in your global ~/.o4c/config.json credentials, never in a project):`, [], undefined, true) : undefined;
+            const key = ask ? await ask(`The server at ${s.url} needs an API key. Paste it (it is saved in your global ~/.o4c/config.json credentials, never in a project):`, [], undefined, true, { label: 'apiKey', hint: "paste the server's key (llama-server --api-key)" }) : undefined;
             if (!key?.trim()) choice = undefined;
             else choice.apiKey = key.trim();
           }
         } else if (pick === 'other') {
-          const url = ask ? await ask('The server\'s base URL (e.g. http://192.168.1.20:8080):', [], undefined, true) : undefined;
+          const url = ask ? await ask('The server\'s base URL (e.g. http://192.168.1.20:8080):', [], undefined, true, { label: 'serverUrl', hint: 'http://192.168.1.20:8080' }) : undefined;
           if (url?.trim()) choice = { provider: 'local', baseUrl: url.trim().replace(/\/+$/, '') };
         } else if (pick === 'anthropic') {
-          const key = process.env.ANTHROPIC_API_KEY ?? (ask ? await ask('Your Anthropic API key (saved in your global config credentials):', [], undefined, true) : undefined);
+          const key = process.env.ANTHROPIC_API_KEY ?? (ask ? await ask('Your Anthropic API key (saved in your global config credentials):', [], undefined, true, { label: 'anthropicKey', hint: 'sk-ant-... from console.anthropic.com' }) : undefined);
           if (key?.trim()) choice = { provider: 'anthropic', ...(process.env.ANTHROPIC_API_KEY ? {} : { apiKey: key.trim() }) };
         }
         // A hosted API has its own questions: /endpoint-add runs next, as if typed.
@@ -3508,12 +3510,12 @@ export function App({
         // model, its key, one real tool call - then saved to the global config, key in credentials.
         pushBlock([userLine(input)]);
         const ask = askUserHandler();
-        const typed = async (q: string): Promise<string | undefined> => ((ask ? await ask(q, [], undefined, true) : undefined) ?? '').trim() || undefined;
+        const typed = async (q: string, field: AskField): Promise<string | undefined> => ((ask ? await ask(q, [], undefined, true, field) : undefined) ?? '').trim() || undefined;
         // A wrong answer asks again rather than dropping everything answered so far - typing the
         // task into a question meant for o4c must not cost the whole /endpoint-add.
-        const typedValid = async (q: string, check: (answer: string) => string | undefined): Promise<string | undefined> => {
+        const typedValid = async (q: string, field: AskField, check: (answer: string) => string | undefined): Promise<string | undefined> => {
           for (;;) {
-            const answer = await typed(q);
+            const answer = await typed(q, field);
             const bad = answer === undefined ? undefined : check(answer);
             if (!bad) return answer;
             pushBlock([infoLine(`${bad} Try again.`)]);
@@ -3536,7 +3538,7 @@ export function App({
             { key: 'github.com', label: 'github.com - a personal or organisation Copilot plan' },
             { key: 'ghe', label: 'An enterprise on <name>.ghe.com (GitHub Enterprise Cloud with data residency) - type it' },
           ]);
-          const typedHost = where === 'ghe' ? await typedValid('Your enterprise host (e.g. octo-corp.ghe.com):', (a) => validHost(normalizeHost(a))) : where;
+          const typedHost = where === 'ghe' ? await typedValid('Your enterprise host (e.g. octo-corp.ghe.com):', { label: 'gheWebsite', hint: 'octo-corp.ghe.com - your enterprise\'s <name>.ghe.com' }, (a) => validHost(normalizeHost(a))) : where;
           const host = typedHost ? normalizeHost(typedHost) : undefined;
           const badHost = host ? validHost(host) : undefined;
           if (badHost) pushBlock([infoLine(`${badHost} Nothing changed.`)]);
@@ -3546,7 +3548,7 @@ export function App({
               pushBlock([infoLine(`Signing in with ${found.source}.`)]);
               copilotToken = found.token;
             } else {
-              apiKey = await typed(`${copilotLoginHelp(host)}\nPaste a token (saved in your global ~/.o4c/config.json credentials, never in a project; Enter to stop):`);
+              apiKey = await typed(`${copilotLoginHelp(host)}\nPaste a token (saved in your global ~/.o4c/config.json credentials, never in a project; Enter to stop):`, { label: 'githubToken', hint: 'ghp_... or github_pat_... (Enter to stop)' });
               copilotToken = apiKey;
             }
           }
@@ -3569,7 +3571,7 @@ export function App({
                     { key: 'type', label: 'Another model - type its id' },
                   ])
                 : 'type';
-              model = picked === 'type' ? await typed('The model id:') : picked?.slice(2);
+              model = picked === 'type' ? await typed('The model id:', { label: 'modelId', hint: 'exactly as the endpoint lists it, e.g. gpt-4.1' }) : picked?.slice(2);
               contextWindow = models.usable.find((m) => m.id === model)?.contextWindow;
               url = account.api;
               copilotHost = host;
@@ -3577,7 +3579,7 @@ export function App({
           }
         } else if (preset?.local) {
           // A local AI server: where it is, its key if it has one, then what it has loaded.
-          const typedUrl = await typed('Its address (e.g. http://192.168.1.20:8080 - Enter for http://localhost:8080):');
+          const typedUrl = await typed('Its address (e.g. http://192.168.1.20:8080 - Enter for http://localhost:8080):', { label: 'serverUrl', hint: 'http://192.168.1.20:8080 (Enter for http://localhost:8080)' });
           const candidate = typedUrl ?? 'http://localhost:8080';
           if (!/^https?:\/\//.test(candidate)) {
             pushBlock([infoLine('That is not an http:// or https:// URL - nothing changed.')]);
@@ -3592,6 +3594,7 @@ export function App({
               knownKey
                 ? 'Its API key: Enter to use the key you already have for your local server, "none" if it needs no key, or paste another (saved in your global ~/.o4c/config.json credentials, never in a project):'
                 : 'Its API key, if it needs one (saved in your global ~/.o4c/config.json credentials, never in a project; Enter for none):',
+              { label: 'apiKey', hint: knownKey ? 'Enter = the key you already have · none = no key · or paste one' : 'Enter if it needs none · or paste one' },
             );
             apiKey = answer && answer.toLowerCase() !== 'none' ? answer : undefined;
             if (apiKey) registerSecret(apiKey);
@@ -3603,7 +3606,7 @@ export function App({
               pushBlock([infoLine(`${candidate} is up but refused ${localKey ? 'that key' : 'to answer without a key'} (401) - nothing changed. /endpoint-add again with the server's key (llama-server's --api-key).`)]);
             } else {
               url = candidate;
-              model = probe.model ?? (await typed('It did not say which model it serves. The model id:'));
+              model = probe.model ?? (await typed('It did not say which model it serves. The model id:', { label: 'modelId', hint: 'the model name the server loaded' }));
               if (model) pushBlock([infoLine(`${candidate} is up: ${model}${probe.contextWindow ? `, context ${probe.contextWindow.toLocaleString()}` : ''}.`)]);
             }
           }
@@ -3612,19 +3615,19 @@ export function App({
             ...preset.regions.map((r) => ({ key: r, label: r })),
             { key: '', label: 'Another region - type it' },
           ]);
-          const chosen = region === '' ? await typed('The region (e.g. us-east-1):') : region;
+          const chosen = region === '' ? await typed('The region (e.g. us-east-1):', { label: 'region', hint: 'us-east-1' }) : region;
           if (chosen) url = preset.url(chosen);
         } else if (preset?.url) {
           url = preset.url('');
         } else if (preset) {
-          url = await typed('Its base URL - the part before /chat/completions (e.g. https://example.com/v1):');
+          url = await typed('Its base URL - the part before /chat/completions (e.g. https://example.com/v1):', { label: 'baseUrl', hint: 'https://example.com/v1' });
           if (url && !/^https?:\/\//.test(url)) {
             pushBlock([infoLine('That is not an http:// or https:// URL - nothing changed.')]);
             url = undefined;
           }
         }
         if (preset && url && !preset.copilot && !preset.local) {
-          apiKey = await typed(`${preset.keyHelp}. Paste it (saved in your global ~/.o4c/config.json credentials, never in a project; Enter for none):`);
+          apiKey = await typed(`${preset.keyHelp}. Paste it (saved in your global ~/.o4c/config.json credentials, never in a project; Enter for none):`, { label: 'apiKey', hint: 'paste the key (Enter for none)' });
         }
         if (apiKey) registerSecret(apiKey);
         if (preset && url && !preset.copilot && !preset.local) {
@@ -3636,14 +3639,14 @@ export function App({
                 { key: 'type', label: 'Another model - type its id' },
               ])
             : 'type';
-          model = picked === 'type' ? await typed('The model id:') : picked?.slice(2);
+          model = picked === 'type' ? await typed('The model id:', { label: 'modelId', hint: 'exactly as the endpoint lists it, e.g. gpt-4.1' }) : picked?.slice(2);
         }
         const existing = parseEndpoints(await configStore.get(ENDPOINTS_KEY).catch(() => undefined)).endpoints;
         let name: string | undefined;
         if (preset && url && model) {
           const base = preset.local ? suggestLocalName(url) : preset.name;
           const suggested = existing.some((e) => e.name === base) ? `${base}-${existing.length + 1}` : base;
-          name = (await typedValid(`A name for it - you switch with /endpoint <name> (Enter for "${suggested}"):`, validName)) ?? suggested;
+          name = (await typedValid(`A name for it - you switch with /endpoint <name> (Enter for "${suggested}"):`, { label: 'endpointName', hint: `Enter for "${suggested}" · lowercase letters, digits and dashes` }, validName)) ?? suggested;
         }
         if (!preset || !url || !model || !name) {
           pushBlock([infoLine('No endpoint added. /endpoint-add starts again.')]);
@@ -4954,7 +4957,7 @@ export function App({
 
   // ask_user (C7): the question in the transcript, the options as a dropdown, and free text always.
   useEffect(() => {
-    setAskUserHandler(async (question, options, signal, fromO4c) => {
+    setAskUserHandler(async (question, options, signal, fromO4c, field) => {
       pushBlock([infoLine(fromO4c ? question : `The model asks: ${question}`)]);
       const TYPED = '__o4c_typed__';
       if (options.length > 0) {
@@ -4970,6 +4973,7 @@ export function App({
         }
       }
       setAskingFor(fromO4c ? question : `The model asks: ${question}`);
+      setAskingField(field);
       const typed = await new Promise<string | undefined>((resolve) => {
         askUserPendingRef.current = resolve;
         signal?.addEventListener('abort', () => {
@@ -4978,6 +4982,7 @@ export function App({
         }, { once: true });
       });
       setAskingFor(undefined);
+      setAskingField(undefined);
       return typed;
     });
     return () => setAskUserHandler(undefined);
@@ -5165,7 +5170,8 @@ export function App({
         </Text>
       ) : null}
       <InputBox
-        prompt={askingFor ? 'answer> ' : undefined}
+        prompt={askingFor ? `${askingField?.label ?? 'answer'}> ` : undefined}
+        hint={askingFor ? askingField?.hint : undefined}
         disabled={isProcessing}
         onQueue={handleQueue}
         active={!confirmDialog && !stopConfirm && !clearConfirm && !serverWait && !resumePicker && !modePicker && !thinkPicker && !thinkScopePicker && !viewPicker && !choicePicker}

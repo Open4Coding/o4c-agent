@@ -10,7 +10,24 @@ import type { Tool } from './types.js';
  * than stopping.
  */
 /** `fromO4c`: o4c's own command is asking (/setup, /endpoint-add), so the question is not labelled as the model's. */
-export type AskUserHandler = (question: string, options: string[], signal?: AbortSignal, fromO4c?: boolean) => Promise<string | undefined>;
+export type AskUserHandler = (
+  question: string,
+  options: string[],
+  signal?: AbortSignal,
+  fromO4c?: boolean,
+  field?: AskField,
+) => Promise<string | undefined>;
+
+/**
+ * What a typed answer is, for o4c's own questions: the input box prompts `<label>>` instead of a
+ * bare `answer>`, with `hint` dimmed in the empty box - an example, or what Enter alone does.
+ * The standard for every command that asks (o4c-agent CLAUDE.md): a camelCase label naming the
+ * value (`gheWebsite`, `apiKey`, `modelId`) and a hint, so nobody has to guess what goes there.
+ */
+export interface AskField {
+  readonly label: string;
+  readonly hint?: string;
+}
 
 let handler: AskUserHandler | undefined;
 

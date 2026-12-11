@@ -158,7 +158,7 @@ export async function connectServer(server: McpServerConfig): Promise<ConnectedS
     const c = new Client(clientInfo(), { capabilities: { elicitation: { form: {}, url: {} } } });
     c.setRequestHandler(ElicitRequestSchema, async (request) => {
       const h = askUserHandler();
-      return (await elicit(server.id, request.params as unknown as ElicitParams, h ? (q, o) => h(q, o) : undefined)) as never;
+      return (await elicit(server.id, request.params as unknown as ElicitParams, h ? (q, o, f) => h(q, o, undefined, false, f) : undefined)) as never;
     });
     return c;
   };

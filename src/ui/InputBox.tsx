@@ -196,6 +196,15 @@ export interface InputBoxProps {
   /** L2 autosuggest: a guess at the next message, shown only while the box is empty; right-arrow
    * takes it into the box. */
   suggestion?: string;
+  /** Dimmed after the prompt while the box is empty - what an o4c question wants (`AskField`).
+   * Display only: never typed in, never submitted, and cut to the row so the box keeps its height. */
+  hint?: string;
+}
+
+/** A hint cut to the columns left on the prompt's row (with an ellipsis), or nothing if none are. */
+export function fitHint(hint: string, room: number): string {
+  if (room <= 1) return '';
+  return hint.length <= room ? hint : `${hint.slice(0, Math.max(0, room - 1))}…`;
 }
 
 /** Terminal columns actually usable for text inside the bordered, padded box - border
@@ -246,6 +255,7 @@ export function InputBox({
   historyAppend,
   onHistoryChange,
   suggestion,
+  hint,
 }: InputBoxProps) {
   // The text and the caret are ONE piece of state, mutated only through `edit` below.
   //
@@ -871,6 +881,9 @@ export function InputBox({
       <Box ref={contentRef} flexDirection="column">
         <Text wrap="wrap" color={disabled ? 'gray' : theme.accent}>
           {body}
+          {hint && value === '' && view.rows.length === 1 ? (
+            <Text dimColor>{fitHint(hint, width - body.length)}</Text>
+          ) : null}
         </Text>
       </Box>
       {suggestion && value === '' && !search ? (
