@@ -40,7 +40,7 @@ import {
   type PlanItemOp,
 } from './planPicker.js';
 import { PlanRuleError, formatPlanNo } from '../session/planStore.js';
-import { SelectList } from './SelectList.js';
+import { SelectList, commandLeadLength } from './SelectList.js';
 import { TAB_USED_KEY } from './tabHint.js';
 import { dbDirFor, plansDirFor, toolOutputDirFor } from '../session/projectContext.js';
 import { listDatabases, openReadOnly, recordDetail, recordRows, rowsTitle, schemaDetail, tableRows } from './dbBrowser.js';
@@ -143,7 +143,7 @@ import { ConfigStore, scopeOwningEntry, type ConfigScope } from '../session/conf
 import { DEFAULT_STEP_LIMIT, describeStepLimit, parseStepLimit, resolveStepLimit, saveStepLimit } from '../session/stepLimit.js';
 import type { UsageStore } from '../session/usageStore.js';
 import type { CodeGraphSession } from '../graph/startup.js';
-import { HIGHLIGHT_COLOR_NAMES, isValidHighlightColor, resolveHighlightColor } from './highlightColor.js';
+import { HIGHLIGHT_COLOR_NAMES, isValidHighlightColor, resolveHighlightColor, SELECTED_ROW_BACKGROUND, SELECTED_ROW_TEXT } from './highlightColor.js';
 import { buildSplashText } from './splash.js';
 import type { Tool } from '../tools/types.js';
 import type { CompletionRequest, CompletionResponse, Message } from '../providers/types.js';
@@ -5222,6 +5222,13 @@ export function App({
           onSelect={handleChoiceSelect}
           onCancel={handleChoiceCancel}
           rowText={(r) => r.label}
+          // A list of commands (/all, /settings, /set-pinnedcommands...) looks like the "/" menu:
+          // brighter command names and the same selected-row fill. Other lists keep their look.
+          rowLeadLength={(r) => commandLeadLength(r.label)}
+          leadColor={theme.text}
+          {...(choicePicker.rows.some((r) => commandLeadLength(r.label) > 0)
+            ? { selectedBackground: SELECTED_ROW_BACKGROUND, selectedTextColor: SELECTED_ROW_TEXT }
+            : {})}
         />
       ) : familyOpen ? (
         <CommandFamilyPicker

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
-import { CONTINUATION_INDENT, MARKER_WIDTH, SelectList, wrapRow } from '../ui/SelectList.js';
+import { CONTINUATION_INDENT, MARKER_WIDTH, SelectList, commandLeadLength, wrapRow } from '../ui/SelectList.js';
+import { CommandFamilyPicker } from '../ui/CommandFamilyPicker.js';
 
 const ESC = String.fromCharCode(27);
 const ENTER = String.fromCharCode(13);
@@ -186,6 +187,36 @@ test('rowLeadLength colors only the name at the start of a row; the rest keeps t
     const row = lastFrame()!.split('\n').find((l) => l.includes('/cmdb'))!;
     // #FFF8DC = 255;248;220 as a truecolor foreground, opened before the name and closed before the explanation.
     assert.match(row, /\x1b\[38;2;255;248;220m\/cmdb\x1b\[39m — explains b/);
+    // The selected row keeps its own look: no lead color inside its highlight.
+    const selected = lastFrame()!.split('\n').find((l) => l.includes('/cmda'))!;
+    assert.doesNotMatch(selected, /38;2;255;248;220m/);
+  } finally {
+    chalk.level = before;
+  }
+});
+
+test('commandLeadLength finds the command at the start of a row, after a checkbox too, and nothing else', () => {
+  assert.equal(commandLeadLength('/set-mouse - off'), '/set-mouse'.length);
+  assert.equal(commandLeadLength('[x] /bg - background jobs'), '[x] /bg'.length);
+  assert.equal(commandLeadLength('/all (hidden) - everything'), '/all'.length);
+  assert.equal(commandLeadLength('on - the model gets the tool'), 0);
+  assert.equal(commandLeadLength('0 - compact, no gap'), 0);
+});
+
+test('the /set and /config list brightens command names like the "/" menu', async () => {
+  const chalk = (await import('chalk')).default;
+  const before = chalk.level;
+  chalk.level = 3;
+  try {
+    const commands = [
+      { name: '/set-mouse', description: 'click places the cursor' },
+      { name: '/set-notify', description: 'how o4c gets your attention' },
+    ];
+    const { lastFrame } = render(
+      <CommandFamilyPicker title="/set commands" commands={commands} onSelect={() => {}} onCancel={() => {}} highlightColor="#CD7F32" />,
+    );
+    const row = lastFrame()!.split('\n').find((l) => l.includes('/set-notify'))!;
+    assert.match(row, /\x1b\[38;2;255;248;220m\/set-notify\x1b\[39m — how o4c/);
   } finally {
     chalk.level = before;
   }

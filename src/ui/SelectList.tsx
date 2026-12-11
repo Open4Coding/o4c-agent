@@ -67,8 +67,8 @@ export interface SelectListProps<T> {
    * Default: the terminal's normal color. */
   rowColor?: (item: T, selected: boolean) => string | undefined;
   /** How many characters at the start of the row's text are its name, drawn in `leadColor` while the
-   * rest keeps the row's color (the "/" menu brightens command names, not their explanations). Applies
-   * to the first line only, and not to a filled selected row. */
+   * rest keeps the row's color (every list of commands brightens their names, not their explanations).
+   * Applies to the first line only, and not to the selected row, which has its own look. */
   rowLeadLength?: (item: T) => number;
   leadColor?: string;
   /** When set, the selected row is drawn on this background instead of in inverse video. Opt-in,
@@ -88,6 +88,14 @@ export interface SelectListProps<T> {
 }
 
 const DEFAULT_MAX_VISIBLE = 20;
+
+/**
+ * How long the command name is at the start of a row's text (`/set-mouse - ...`, or after a
+ * `[x] ` / `[ ] ` checkbox), for `rowLeadLength`; 0 when the row does not start with a command.
+ */
+export function commandLeadLength(text: string): number {
+  return /^(?:\[[ x]\] )?\/\S+/.exec(text)?.[0].length ?? 0;
+}
 
 /**
  * A generic scrollable, arrow-key-navigable selection list - the shared primitive behind
@@ -179,7 +187,7 @@ export function SelectList<T>({
         const color = rowColor?.(item, isSelected);
         const filled = isSelected && selectedBackground !== undefined;
         const lines = wrapRow(rowText(item), inner - MARKER_WIDTH, inner - CONTINUATION_INDENT);
-        const lead = !filled && leadColor && rowLeadLength ? rowLeadLength(item) : 0;
+        const lead = !isSelected && leadColor && rowLeadLength ? rowLeadLength(item) : 0;
         return (
           <Box key={getKey(item)} flexDirection="column">
             {lines.map((line, lineIndex) => (

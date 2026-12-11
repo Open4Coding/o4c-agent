@@ -1,6 +1,8 @@
 import React from 'react';
 import { SelectList } from './SelectList.js';
 import type { CommandInfo } from './slashCommand.js';
+import { SELECTED_ROW_BACKGROUND, SELECTED_ROW_TEXT } from './highlightColor.js';
+import { theme } from './theme.js';
 
 export interface CommandFamilyPickerProps {
   title: string;
@@ -36,6 +38,11 @@ export function CommandFamilyPicker({
       onSelect={onSelect}
       onCancel={onCancel}
       rowText={(c) => `${c.name} — ${c.description}`}
+      // The same look as the "/" menu: brighter command names, the same selected-row fill.
+      selectedBackground={SELECTED_ROW_BACKGROUND}
+      selectedTextColor={SELECTED_ROW_TEXT}
+      rowLeadLength={(c) => c.name.length}
+      leadColor={theme.text}
     />
   );
 }
