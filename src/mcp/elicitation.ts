@@ -27,11 +27,17 @@ export async function elicit(serverId: string, params: ElicitParams, ask: Ask | 
   if (!ask) return { action: 'decline' };
   if (params.mode === 'url' || params.url) {
     const done = 'I have done it';
-    const choice = await ask(`The MCP server "${serverId}" asks you to open this page:\n${params.url ?? '(no URL given)'}\n${params.message}`, [done, DECLINE]);
+    const choice = await ask(`The MCP server "${serverId}" asks you to open this page:\n${params.url ?? '(no URL given)'}\n${params.message}`, [done, DECLINE], {
+      label: 'pageOpened',
+      hint: `pick from the list: "${done}" when finished - anything typed declines`,
+    });
     if (choice === undefined) return { action: 'cancel' };
     return choice === done ? { action: 'accept' } : { action: 'decline' };
   }
-  const consent = await ask(`The MCP server "${serverId}" asks for information:\n${params.message}`, [ANSWER, DECLINE]);
+  const consent = await ask(`The MCP server "${serverId}" asks for information:\n${params.message}`, [ANSWER, DECLINE], {
+    label: 'shareInfo',
+    hint: `pick from the list: "${ANSWER}" to go on - anything typed declines`,
+  });
   if (consent === undefined) return { action: 'cancel' };
   if (consent !== ANSWER) return { action: 'decline' };
   const content: Record<string, string | number | boolean> = {};

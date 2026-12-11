@@ -3275,24 +3275,27 @@ test('a first start with no server shows /setup (with Copilot and the hosted API
   });
 });
 
-test("an o4c question shows over the box with an answer> prompt; Enter answers it, Esc skips it", async () => {
+test("a question shows over the box with its own named prompt and hint; Enter answers it, Esc skips it", async () => {
   await withTempDir(async (dir) => {
     const { stdin, lastFrame } = await setup({ dir });
     const ask = askUserHandler();
     assert.ok(ask);
-    const first = ask('Your enterprise host (e.g. octo-corp.ghe.com):', [], undefined, true);
-    await waitFor(() => (lastFrame() ?? '').includes('answer>'));
+    const first = ask('Your enterprise host (e.g. octo-corp.ghe.com):', [], undefined, true, { label: 'gheWebsite', hint: 'octo-corp.ghe.com' });
+    await waitFor(() => (lastFrame() ?? '').includes('gheWebsite>'));
+    assert.match(lastFrame() ?? '', /gheWebsite> +octo-corp\.ghe\.com/, 'the hint sits in the empty box');
     assert.ok((lastFrame() ?? '').includes('? Your enterprise host'), 'the question sits over the box');
     await submit(stdin, 'octo.ghe.com');
     assert.equal(await first, 'octo.ghe.com');
-    await waitFor(() => !(lastFrame() ?? '').includes('answer>'));
-    const second = ask('A name for it (Enter for "copilot"):', [], undefined, true);
-    await waitFor(() => (lastFrame() ?? '').includes('answer>'));
+    await waitFor(() => !(lastFrame() ?? '').includes('gheWebsite>'));
+    const second = ask('A name for it (Enter for "copilot"):', [], undefined, true, { label: 'endpointName' });
+    await waitFor(() => (lastFrame() ?? '').includes('endpointName>'));
     stdin.write(ENTER);
     assert.equal(await second, '', 'a plain Enter answers, so the asker takes its default');
-    await waitFor(() => !(lastFrame() ?? '').includes('answer>'));
+    await waitFor(() => !(lastFrame() ?? '').includes('endpointName>'));
+    // Nothing named: `reply>`, never the old bare `answer>`.
     const third = ask('Another:', [], undefined, true);
-    await waitFor(() => (lastFrame() ?? '').includes('answer>'));
+    await waitFor(() => (lastFrame() ?? '').includes('reply>'));
+    assert.equal((lastFrame() ?? '').includes('answer>'), false);
     stdin.write(ESCAPE);
     assert.equal(await third, undefined);
   });

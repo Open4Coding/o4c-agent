@@ -40,6 +40,17 @@ export function askUserHandler(): AskUserHandler | undefined {
   return handler;
 }
 
+/** The model's label and hint as an `AskField`: a label that is not one short word becomes
+ * `reply`, so the prompt is always a clean `name>`. */
+export function askField(label: unknown, hint: unknown): AskField {
+  const name = typeof label === 'string' ? label.trim().replace(/[\s>:]+/g, '') : '';
+  const text = typeof hint === 'string' ? hint.trim().split('\n')[0]! : '';
+  return {
+    label: /^[A-Za-z][\w-]{0,31}$/.test(name) ? name : 'reply',
+    hint: text || 'type your reply to the question above',
+  };
+}
+
 export const askUserTool: Tool = {
   name: 'ask_user',
   description:
@@ -49,6 +60,8 @@ export const askUserTool: Tool = {
     properties: {
       question: { type: 'string', description: 'One clear question.' },
       options: { type: 'array', items: { type: 'string' }, description: 'Short answers to choose from.' },
+      label: { type: 'string', description: 'camelCase name of the value, shown as the prompt (e.g. portNumber).' },
+      hint: { type: 'string', description: 'Example answer, or what Enter alone means.' },
     },
     required: ['question'],
   },
@@ -59,7 +72,8 @@ export const askUserTool: Tool = {
     if (!handler) {
       return 'No user is available to answer (this is a non-interactive run). Decide yourself, and say in your final answer what you assumed.';
     }
-    const answer = await handler(question, options, context?.signal);
+    // The prompt names what is wanted (`databaseName>`), never a bare `answer>` (CLAUDE.md).
+    const answer = await handler(question, options, context?.signal, false, askField(input.label, input.hint));
     if (answer === undefined || !answer.trim()) return 'The user did not answer. Decide yourself, and say what you assumed.';
     return `The user answered: ${answer.trim()}`;
   },

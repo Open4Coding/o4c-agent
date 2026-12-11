@@ -50,7 +50,8 @@ When a slash command (or anything else of o4c's own) asks the user to type a val
 goes there. Pass an `AskField` (`src/tools/askUser.ts`) as the ask handler's last argument:
 
 - `label`: a short camelCase name for the value, shown as the prompt - `gheWebsite>`, `apiKey>`, `modelId>`,
-  `endpointName>` - never the bare `answer>` (that is left for the model's own `ask_user` questions).
+  `endpointName>` - never a bare `answer>`. The model's own `ask_user` questions carry a `label` and `hint`
+  it supplies (falling back to `reply>`), and MCP elicitation uses each field's name.
 - `hint`: dimmed in the empty box - an example value (`octo-corp.ghe.com`) and/or what Enter alone does
   (`Enter for "copilot"`). Keep it to one short line; it is cut to the row.
 

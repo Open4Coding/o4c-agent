@@ -1011,10 +1011,10 @@ export function App({
   const shellNotesRef = useRef<string[]>([]);
   // ask_user (C7): while the model waits for a typed answer, the next Enter answers it.
   const askUserPendingRef = useRef<((answer: string | undefined) => void) | undefined>(undefined);
-  // The question being answered, shown over the input box, which prompts `answer>` meanwhile: a plain
+  // The question being answered, shown over the input box, which prompts `<label>>` meanwhile: a plain
   // `>` looked like the normal prompt, and a task typed there became the answer.
   const [askingFor, setAskingFor] = useState<string | undefined>(undefined);
-  // o4c's own question names what it wants: `gheWebsite>` and a dimmed hint, not a bare `answer>`.
+  // Every question names what it wants: `gheWebsite>` and a dimmed hint (CLAUDE.md, "Typed answers").
   const [askingField, setAskingField] = useState<AskField | undefined>(undefined);
 
   // undefined = no session persisted yet (fresh start, or just after /clear). Set once the first
@@ -5170,7 +5170,7 @@ export function App({
         </Text>
       ) : null}
       <InputBox
-        prompt={askingFor ? `${askingField?.label ?? 'answer'}> ` : undefined}
+        prompt={askingFor ? `${askingField?.label ?? 'reply'}> ` : undefined}
         hint={askingFor ? askingField?.hint : undefined}
         disabled={isProcessing}
         onQueue={handleQueue}
