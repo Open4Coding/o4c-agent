@@ -93,7 +93,7 @@ searches the docs. A few to start with:
 
 | Command | What it does |
 |---|---|
-| `/mode` (or Tab) | Manual, Accept Edits, Plan (read-only), Plan-Write, Auto - and your own modes |
+| `/mode` (or Tab) | Manual, Accept Edits, Plan (read-only), Ultra-Plan (interview -> checked plan), Auto - and your own modes |
 | `/think` | How hard the model thinks: five levels, or an exact token budget |
 | `/plan <goal>`, `/ultraplan <goal>` | A plan with a checklist; `/view-plan` to see and work it |
 | `/goal <done looks like>` | Keep working until it is verified (or a turn budget runs out) |

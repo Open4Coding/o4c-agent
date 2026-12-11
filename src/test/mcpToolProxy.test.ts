@@ -102,7 +102,7 @@ test('a proxied tool named write_file gets none of the built-in write_file treat
   }
   // And concretely, the two places the built-in name is privileged:
   assert.equal(classifyToolAccess('acceptEdits', proxied), 'confirm', 'Accept Edits must still confirm it');
-  assert.equal(classifyToolAccess('planWrite', proxied, inPlans, plansDir), 'deny', 'the .o4c/plans exemption must not transfer');
+  assert.equal(classifyToolAccess('ultraPlan', proxied, inPlans, plansDir), 'deny', 'the .o4c/plans exemption must not transfer');
 });
 
 // ---------------------------------------------------------------------------

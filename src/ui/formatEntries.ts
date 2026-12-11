@@ -35,7 +35,7 @@ export function parseSessionView(value: unknown): SessionView {
 // always imported them from here.
 import { capFull } from './formatEvent.js';
 import { RESPONSE_TAG, RESULT_TAG, THINK_TAG, infoLine, labelled, toolTag, userLine } from './labels.js';
-import { parsePlanCommand } from '../session/planAuthoring.js';
+import { echoLineOf } from '../session/planAuthoring.js';
 export { FULL_ENTRY_CAP_CHARS, capFull } from './formatEvent.js';
 
 function clip(text: string, max: number): string {
@@ -132,8 +132,7 @@ export function formatEntries(
       summary = null;
       // A /plan turn sent its planning prompt, whose first line is the command the user typed -
       // and the command is what was on screen live, so it is what the repaint shows.
-      const firstLine = entry.content.split('\n')[0];
-      lines.push(userLine(parsePlanCommand(firstLine)?.goal ? firstLine : entry.content));
+      lines.push(userLine(echoLineOf(entry.content)));
       if (entry.images?.length) lines.push({ kind: 'system', text: `  (attached: ${entry.images.join(', ')})` });
       return;
     }

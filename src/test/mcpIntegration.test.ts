@@ -297,7 +297,7 @@ test('granting autoApprove to a real server stops it asking - and Plan still ref
     assert.equal(classifyToolAccess('manual', tool), 'allow');
     assert.equal(classifyToolAccess('acceptEdits', tool, { path: 'x' }), 'allow');
     assert.equal(classifyToolAccess('plan', tool), 'deny');
-    assert.equal(classifyToolAccess('planWrite', tool, { path: 'x' }, 'x'), 'deny');
+    assert.equal(classifyToolAccess('ultraPlan', tool, { path: 'x' }, 'x'), 'deny');
 
     // And it still runs when allowed - a grant that silently broke the call would be worse than
     // no grant.

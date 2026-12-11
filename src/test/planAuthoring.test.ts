@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { InfiniteContextStore, INFINITE_CONTEXT_DB_FILENAME } from '../session/infiniteContextStore.js';
-import { parsePlanAnswer, parsePlanCommand, planPrompt, savePlanFromAnswer, type PlanHooks } from '../session/planAuthoring.js';
+import { echoLineOf, interviewPrompt, isStopWord, parsePlanAnswer, parsePlanCommand, planPrompt, savePlanFromAnswer, ultraBuildPrompt, ultraVerifyPrompt, type PlanHooks } from '../session/planAuthoring.js';
 
 /** Brief 0005, checklist P5: `/plan <goal>` -> a planning turn -> a saved, active plan. */
 
@@ -79,4 +79,28 @@ test('savePlanFromAnswer: saved with the goal, made active, tool re-offered; a b
     store.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('isStopWord: a stop word on its own ends the interview; an answer that merely contains one does not', () => {
+  for (const w of ['stop', 'Stop.', ' done ', 'enough!', 'build it', 'build the plan', "that's it", 'thats all', 'write the plan']) {
+    assert.equal(isStopWord(w), true, w);
+  }
+  for (const w of ['stop using JSON', 'done right, markdown', 'no', '', 'build it with sqlite']) {
+    assert.equal(isStopWord(w), false, w);
+  }
+});
+
+test('echoLineOf: the repaint shows the typed line of a prompt o4c wrote, and anything else whole', () => {
+  assert.equal(echoLineOf(interviewPrompt('add export', 'research')), '/ultraplan add export');
+  assert.equal(echoLineOf(ultraBuildPrompt('stop')), 'stop');
+  assert.equal(echoLineOf(ultraVerifyPrompt()), '(o4c: check the plan)');
+  assert.equal(echoLineOf('markdown only\nsecond line'), 'markdown only\nsecond line');
+});
+
+test('parsePlanAnswer keeps the checking pass\'s Verification with the plan, out of the checklist', () => {
+  const parsed = parsePlanAnswer('# P\n\n## Plan\nDo it.\n\n## Checklist\n- [ ] One\n  - [ ] ok\n\n## Verification\nNo changes.\n');
+  assert.ok(!('error' in parsed));
+  if ('error' in parsed) return;
+  assert.equal(parsed.body, 'Do it.\n\n## Verification\nNo changes.');
+  assert.deepEqual(parsed.items.map((i) => i.text), ['One']);
 });

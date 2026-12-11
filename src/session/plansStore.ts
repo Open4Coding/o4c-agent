@@ -159,7 +159,7 @@ export function plansReport(listing: PlansListing, hasProject: boolean): readonl
     return [
       'No plans yet.',
       'They live in .o4c/plans/, named NNNN.Name.plan.md (plus .checklist.md and .planningsession.md).',
-      'Switch to Plan-Write mode to let o4c write one.',
+      'Make one with /plan <goal>, or press Tab to Ultra-Plan mode to be interviewed for one.',
     ];
   }
 

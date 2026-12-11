@@ -689,7 +689,7 @@ test('the startup banner teaches Tab when asked to, naming the cycle it actually
     assert.match(frame, /Tip: press Tab to cycle modes/);
     // The listed cycle is derived from MODES, so this asserts the ends of the real order rather
     // than a copy of it - a reordering must not be able to leave the tip quietly lying.
-    assert.match(frame, /Manual .* Plan-Write/);
+    assert.match(frame, /Manual .* Ultra-Plan/);
   });
 });
 
@@ -1736,7 +1736,7 @@ test('/help-mode explains what /mode does and breaks down all five modes', async
     assert.ok(anyFrameIncludes(frames, '/mode —'));
     assert.ok(anyFrameIncludes(frames, 'Modes:'));
     assert.ok(anyFrameIncludes(frames, 'Manual —'));
-    assert.ok(anyFrameIncludes(frames, 'Plan-Write —'));
+    assert.ok(anyFrameIncludes(frames, 'Ultra-Plan —'));
     assert.equal(loop.getMessages().length, 0);
   });
 });
@@ -2160,7 +2160,7 @@ test('/mode opens a picker listing all five modes', async () => {
     assert.ok(anyFrameIncludes(frames, 'Auto'));
     assert.ok(anyFrameIncludes(frames, 'Accept Edits'));
     assert.ok(anyFrameIncludes(frames, 'Plan'));
-    assert.ok(anyFrameIncludes(frames, 'Plan-Write'));
+    assert.ok(anyFrameIncludes(frames, 'Ultra-Plan'));
 
     // Cancel rather than leaving the picker's pending promise (and processTurn) dangling
     // unresolved after the test ends.
@@ -2231,7 +2231,7 @@ test('Tab cycles through the five modes in order, independent of /mode', async (
     await waitFor(() => (lastFrame() ?? '').includes('Mode: Plan'));
 
     stdin.write(TAB);
-    await waitFor(() => (lastFrame() ?? '').includes('Mode: Plan-Write'));
+    await waitFor(() => (lastFrame() ?? '').includes('Mode: Ultra-Plan'));
 
     // Wraps back around to Manual after the last mode.
     stdin.write(TAB);
@@ -3662,7 +3662,7 @@ test('Plan Mode blocks a real write_file call end-to-end - the file is never cre
   });
 });
 
-test('Plan-Write mode allows write_file inside .o4c/plans/, end-to-end', async () => {
+test('Ultra-Plan mode blocks write_file even inside .o4c/plans/, end-to-end', async () => {
   await withTempDir(async (dir) => {
     const targetPath = join(dir, '.o4c', 'plans', 'roadmap.md');
     const { stdin, frames } = await setup({
@@ -3680,26 +3680,19 @@ test('Plan-Write mode allows write_file inside .o4c/plans/, end-to-end', async (
     await tick(100);
     stdin.write(DOWN);
     await tick(100);
-    stdin.write(DOWN); // Manual -> Auto -> Accept Edits -> Plan -> Plan-Write
+    stdin.write(DOWN); // Manual -> Auto -> Accept Edits -> Plan -> Ultra-Plan
     await tick(100);
     stdin.write(ENTER);
-    await waitFor(() => anyFrameIncludes(frames, 'Mode set to Plan-Write'));
-    assert.ok(anyFrameIncludes(frames, 'Mode set to Plan-Write'));
+    await waitFor(() => anyFrameIncludes(frames, 'Mode set to Ultra-Plan'));
+    assert.ok(anyFrameIncludes(frames, 'Mode set to Ultra-Plan'));
 
     await submit(stdin, 'please write the plan');
-    await waitFor(async () => {
-      try {
-        return (await readFile(targetPath, 'utf-8')) === 'hello';
-      } catch {
-        return false;
-      }
-    });
-
-    assert.equal(await readFile(targetPath, 'utf-8'), 'hello');
+    await waitFor(() => anyFrameIncludes(frames, 'Blocked by the current mode'));
+    await assert.rejects(() => readFile(targetPath, 'utf-8'));
   });
 });
 
-test('Plan-Write mode still blocks write_file outside .o4c/plans/, end-to-end', async () => {
+test('Ultra-Plan mode blocks write_file outside .o4c/plans/, end-to-end', async () => {
   await withTempDir(async (dir) => {
     const targetPath = join(dir, 'blocked.txt');
     const { stdin, frames } = await setup({
@@ -3717,11 +3710,11 @@ test('Plan-Write mode still blocks write_file outside .o4c/plans/, end-to-end', 
     await tick(100);
     stdin.write(DOWN);
     await tick(100);
-    stdin.write(DOWN); // Manual -> Auto -> Accept Edits -> Plan -> Plan-Write
+    stdin.write(DOWN); // Manual -> Auto -> Accept Edits -> Plan -> Ultra-Plan
     await tick(100);
     stdin.write(ENTER);
-    await waitFor(() => anyFrameIncludes(frames, 'Mode set to Plan-Write'));
-    assert.ok(anyFrameIncludes(frames, 'Mode set to Plan-Write'));
+    await waitFor(() => anyFrameIncludes(frames, 'Mode set to Ultra-Plan'));
+    assert.ok(anyFrameIncludes(frames, 'Mode set to Ultra-Plan'));
 
     await submit(stdin, 'please write the file');
     await waitFor(() => anyFrameIncludes(frames, 'Blocked by the current mode'));
@@ -3758,14 +3751,14 @@ test('the current mode is actually told to the model, not just enforced at the t
     // Switching mode again changes the very next request's instruction too - proves this is
     // computed fresh per-turn from live state, not captured once at mount.
     stdin.write(TAB);
-    await waitFor(() => anyFrameIncludes(frames, 'Mode set to Plan-Write'));
-    assert.ok(anyFrameIncludes(frames, 'Mode set to Plan-Write'));
+    await waitFor(() => anyFrameIncludes(frames, 'Mode set to Ultra-Plan'));
+    assert.ok(anyFrameIncludes(frames, 'Mode set to Ultra-Plan'));
 
     await submit(stdin, 'hello again');
-    await waitFor(() => provider.lastRequestText.includes('Current mode: Plan-Write.'));
+    await waitFor(() => provider.lastRequestText.includes('Current mode: Ultra-Plan.'));
 
-    assert.match(provider.lastRequestText, /Current mode: Plan-Write\./);
-    assert.ok(provider.lastRequestText.includes(join(dir, '.o4c', 'plans')));
+    assert.match(provider.lastRequestText, /Current mode: Ultra-Plan\./);
+    assert.match(provider.lastRequestText, /until the user says to stop/);
   });
 });
 
@@ -4213,6 +4206,70 @@ test('/ultraplan puts o4c\'s gathered research into the planning prompt and save
       assert.deepEqual(goals, ['rework the export']);
       assert.match(provider.lastUser, /--- gathered by o4c ---\nPast tasks: #4 export draft\n--- end ---/);
       assert.equal(plans.store.activePlan('s1')!.kind, 'ultraplan');
+    } finally {
+      store.close();
+    }
+  });
+});
+
+/** Ultra-Plan's three kinds of turn: questions while interviewing, a plan once told to stop, and a
+ * corrected plan (one more step, plus its Verification) when asked to check it. */
+class UltraPlanProvider implements LLMProvider {
+  readonly name = 'ultra-plan';
+  readonly users: string[] = [];
+  async complete(request: CompletionRequest): Promise<CompletionResponse> {
+    const last = request.messages[request.messages.length - 1];
+    const text = typeof last?.content === 'string' ? last.content : JSON.stringify(last?.content);
+    this.users.push(text);
+    const plan = '# Export Plans\n\nSummary: Write plans out as markdown.\n\n## Plan\nAdd exportPlan.\n\n## Checklist\n- [ ] Write exportPlan\n  - [ ] its test passes\n';
+    const content = text.includes('check the plan')
+      ? `${plan}- [ ] Document /export\n  - [ ] the help lists it\n\n## Verification\nAdded the missing docs step.\n`
+      : text.includes('The user said stop')
+        ? plan
+        : '1. Markdown only, or JSON too? (suggested: markdown only)';
+    return { content, toolCalls: [], stopReason: 'end_turn' };
+  }
+}
+
+test('Ultra-Plan mode: interviews until "stop", then builds the plan, checks it, and saves the checked one', async () => {
+  await withTempDir(async (dir) => {
+    const store = new PlanTestStore(join(dir, 'history.db'));
+    try {
+      const provider = new UltraPlanProvider();
+      const plans: PlanHooks = {
+        store: store.plans(),
+        sessionId: 's1',
+        changed: () => {},
+        currentTask: () => undefined,
+        research: () => 'Past tasks: #4 export draft',
+      };
+      const { stdin, frames } = await setup({ dir, provider, plans, initialMode: 'ultraPlan' });
+
+      await submit(stdin, 'add an export command');
+      await waitFor(() => provider.users.length === 1 && anyFrameSays(frames, 'Markdown only, or JSON too?'));
+      assert.match(provider.users[0], /^\/ultraplan add an export command\n/);
+      assert.match(provider.users[0], /--- gathered by o4c ---\nPast tasks: #4 export draft/);
+
+      await submit(stdin, 'markdown only');
+      await waitFor(() => provider.users.length === 2);
+      assert.match(provider.users[1], /^markdown only/, 'an answer goes as typed');
+      assert.equal(plans.store.activePlan('s1'), undefined, 'no plan until told to stop');
+
+      await submit(stdin, 'stop');
+      await waitFor(() => anyFrameSays(frames, 'Saved as plan 0001 "Export Plans" (2 items)'));
+      assert.match(provider.users[2], /^stop\n--- o4c ultra-plan ---\n/);
+      assert.match(provider.users[3], /check the plan/);
+      assert.ok(anyFrameSays(frames, 'Ultra-Plan is still on'));
+      const plan = plans.store.activePlan('s1')!;
+      assert.equal(plan.kind, 'ultraplan');
+      assert.equal(plan.goal, 'add an export command');
+      assert.match(plan.body, /## Verification\nAdded the missing docs step\./);
+      assert.deepEqual(plans.store.items(plan.id).map((i) => i.text), ['Write exportPlan', 'Document /export']);
+
+      // The interview is over: the next message starts a new one.
+      await submit(stdin, 'another goal');
+      await waitFor(() => provider.users.length === 5);
+      assert.match(provider.users[4], /^\/ultraplan another goal\n/);
     } finally {
       store.close();
     }

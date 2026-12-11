@@ -57,7 +57,7 @@ the scan took). The reload after each turn rescans too, but quietly - only `bg:`
 - `/view-db` - looks into the project's own databases (`.o4c/db/`): pick a database, then a table
   (with its row count and columns), then a row to see it in full, or "Schema" for how the table was
   made. Newest rows first, read-only, no model call.
-- `/mode` — switch between Manual, Auto, Accept Edits, Plan and Plan-Write.
+- `/mode` — switch between Manual, Auto, Accept Edits, Plan and Ultra-Plan.
 - `/think` — reasoning depth: nothink, low, med, high, xhigh.
 - `/keyboard` — keybindings for this OS; `/keyboard-windows|-mac|-linux` for another one.
 - `/set` and `/config` — browse the `/set-*` and `/config-*` settings commands. Each setting

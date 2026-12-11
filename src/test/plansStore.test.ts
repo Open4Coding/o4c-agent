@@ -173,7 +173,7 @@ test('with no plans the report names the path, the naming rule and how to create
   const text = plansReport(empty, true).join('\n');
   assert.ok(text.includes('.o4c/plans/'), text);
   assert.ok(text.includes('NNNN.Name.plan.md'), text);
-  assert.ok(text.includes('Plan-Write'), text);
+  assert.ok(text.includes('Ultra-Plan'), text);
 });
 
 test('the report lists each plan with the file kinds it actually has', async () => {

@@ -21,8 +21,8 @@ Browse the `/config-*` commands and run one.
 ## `/mode`
 
 Switch mode: **Manual** (asks before every write and command), **Auto** (asks nothing), **Accept Edits**
-(writes files freely, asks before commands), **Plan** (read-only), **Plan-Write** (read-only except plan
-files). Tab cycles them. `/mode <name>` picks one directly, including your own custom modes from config
+(writes files freely, asks before commands), **Plan** (read-only), **Ultra-Plan** (read-only; interviews
+you for a plan - see plans.md). Tab cycles them. `/mode <name>` picks one directly, including your own custom modes from config
 `modes` (a base mode plus a note to the model and an optional tool list).
 
 ## `/think`

@@ -86,6 +86,77 @@ export function planPrompt(command: PlanCommand, research?: string): string {
   ].join('\n');
 }
 
+/**
+ * Ultra-Plan mode (the Tab cycle): an interview, then a plan, then a check of that plan.
+ *
+ * - The first message in the mode is the goal: o4c's `/ultraplan` research runs and the model asks
+ *   its first questions (`interviewPrompt`).
+ * - Every later message is the user's answer, sent as typed; the mode's own instruction
+ *   (`modeSystemPrompt('ultraPlan')`) keeps the model asking.
+ * - A stop word (`isStopWord`) ends the interview: the model writes the plan (`ultraBuildPrompt`),
+ *   then checks it in a second pass (`ultraVerifyPrompt`), and the checked version is saved.
+ *
+ * Prompts o4c writes on the user's behalf carry `ULTRA_MARK` under their first line, so the repaint
+ * shows only that first line - what the user typed (`echoLineOf`).
+ */
+export const ULTRA_MARK = '--- o4c ultra-plan ---';
+
+/** "stop", "done", "build it"... on its own - not an answer that merely contains the word. */
+export function isStopWord(input: string): boolean {
+  return /^\s*(stop|done|enough|finish|build( it| the plan)?|make the plan|write the plan|that'?s (it|all|enough))\s*[.!]*\s*$/i.test(input);
+}
+
+export function interviewPrompt(goal: string, research?: string): string {
+  return [
+    `/ultraplan ${goal}`,
+    ULTRA_MARK,
+    'The user wants a plan for the goal above, built by interviewing them. Material o4c already',
+    'gathered is below - read it first, and look at whatever else you need (read-only). Then ask',
+    'your first questions. Do not write the plan yet: keep asking in every reply until the user',
+    'says to stop.',
+    ...(research ? ['', '--- gathered by o4c ---', research.trim(), '--- end ---'] : []),
+  ].join('\n');
+}
+
+export function ultraBuildPrompt(typed: string): string {
+  return [
+    typed.trim(),
+    ULTRA_MARK,
+    'The user said stop: the interview is over. Write the plan now from everything above - the goal,',
+    'every answer the user gave (where they did not answer, use your suggested answer and say so',
+    'under the plan), and what you found in the code. Check file and function names before you',
+    'name them. Do not change anything.',
+    '',
+    ANSWER_SHAPE,
+  ].join('\n');
+}
+
+export function ultraVerifyPrompt(): string {
+  return [
+    '(o4c: check the plan)',
+    ULTRA_MARK,
+    'Now check the plan you just wrote, as a reviewer who did not write it:',
+    '- every answer the user gave in the interview is reflected; nothing they asked for is missing;',
+    '- every file, function and command it names really exists (read to confirm) or is clearly new;',
+    '- the checklist is in working order, each step small enough to finish on its own, and each',
+    '  step has a check that would really show it is done;',
+    '- no step depends on a later one.',
+    'Fix whatever is wrong, then answer with the whole corrected plan in exactly the same shape,',
+    'followed by one more section:',
+    '',
+    '## Verification',
+    '<what you checked and what you changed; "no changes" if it was right>',
+    '',
+    ANSWER_SHAPE,
+  ].join('\n');
+}
+
+/** What the repaint shows for a user turn: the typed line when o4c wrote the rest. */
+export function echoLineOf(content: string): string {
+  const lines = content.split('\n');
+  return parsePlanCommand(lines[0])?.goal || lines[1] === ULTRA_MARK ? lines[0] : content;
+}
+
 export interface ParsedPlan {
   readonly name: string;
   readonly summary: string;
@@ -106,10 +177,12 @@ export function parsePlanAnswer(answer: string): ParsedPlan | { error: string } 
   const name = (/^#\s+(.+)$/m.exec(text)?.[1] ?? '').trim().replace(/^plan:\s*/i, '');
   const summaryLine = /^\s*\**summary:?\**:?\s*(.+)$/im.exec(text)?.[1]?.trim();
   const body = (sections.get('plan') ?? '').trim();
+  // Ultra-Plan's checking pass reports under its own heading; kept with the plan.
+  const verification = sections.get('verification')?.trim();
   return {
     name: name || 'Untitled plan',
     summary: summaryLine ?? summaryOf(body),
-    body: body || text.trim(),
+    body: (body || text.trim()) + (verification ? `\n\n## Verification\n${verification}` : ''),
     items,
   };
 }

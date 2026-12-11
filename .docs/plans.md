@@ -24,6 +24,22 @@ that best match the goal (opened, as `search_history` would show them) and the C
 the files and functions that matter for it. The model reads that first, thinks at least at `high`,
 and gets up to 15 tool rounds to look into what is still unclear.
 
+### Ultra-Plan mode: a plan from an interview
+
+Press **Tab** until the mode reads **Ultra-Plan** (or `/mode ultra-plan`). It is read-only, like Plan.
+
+1. Type your goal. o4c gathers the same material as `/ultraplan`, and the model asks its first
+   questions - up to three at a time, each with a suggested answer.
+2. Answer them. It keeps asking, every reply, for as long as you keep answering.
+3. Type **stop** (or `done`, `enough`, `build it`, `that's it`) on its own line when you have said
+   enough. The model writes the plan and checklist; questions you skipped take its suggested answer.
+4. o4c then has the model check that plan as a reviewer would - every answer reflected, every file
+   and function it names real, each step with a check that proves it, nothing out of order - and
+   fix what is wrong. The checked version is saved, its findings under **Verification** in the plan,
+   and becomes the active plan.
+
+The mode stays on afterwards: your next message starts a new interview. Tab to leave it.
+
 ## Seeing and changing plans
 
 - `/plans` lists every plan, newest first, with its progress.
@@ -60,7 +76,7 @@ tool.
 SQLite is the source of truth. An exported file is a snapshot: editing it changes nothing in o4c,
 and the next export overwrites it.
 
-Plan files that were written into `.o4c/plans/` some other way - by hand, or by the model in
+Plan files that were written into `.o4c/plans/` some other way - by hand, or by an older o4c's
 Plan-Write mode - are imported once, at startup or when you run `/plans`, if they follow the naming
 convention `NNNN.Name.plan.md` / `NNNN.Name.checklist.md`. `[x]` items arrive done, noted as
 imported. Files that do not fit the convention are listed by `/plans`, not guessed at.

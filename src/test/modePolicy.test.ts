@@ -46,34 +46,10 @@ test('plan mode blocks both write_file and run_shell outright', () => {
   assert.equal(classifyToolAccess('plan', runShell), 'deny');
 });
 
-test('planWrite mode blocks run_shell outright, like plan', () => {
-  assert.equal(classifyToolAccess('planWrite', runShell, {}, '/proj/.o4c/plans'), 'deny');
-});
-
-test('planWrite mode allows write_file only inside plansDir', () => {
-  const plansDir = '/proj/.o4c/plans';
-  assert.equal(
-    classifyToolAccess('planWrite', writeFile, { path: '/proj/.o4c/plans/roadmap.md' }, plansDir),
-    'allow',
-  );
-  assert.equal(
-    classifyToolAccess('planWrite', writeFile, { path: '/proj/.o4c/plans/sub/roadmap.md' }, plansDir),
-    'allow',
-  );
-  assert.equal(
-    classifyToolAccess('planWrite', writeFile, { path: '/proj/src/index.ts' }, plansDir),
-    'deny',
-  );
-  // A sibling directory that merely shares the "plans" prefix must not match via naive string
-  // prefixing - relative()/resolve() based scoping is exactly what rules this out.
-  assert.equal(
-    classifyToolAccess('planWrite', writeFile, { path: '/proj/.o4c/plans-archive/x.md' }, plansDir),
-    'deny',
-  );
-});
-
-test('planWrite mode denies all writes when plansDir is undefined (no trusted project)', () => {
-  assert.equal(classifyToolAccess('planWrite', writeFile, { path: '/anything.md' }, undefined), 'deny');
+test('ultraPlan mode blocks write_file, edit_file and run_shell outright, even inside .o4c/plans', () => {
+  assert.equal(classifyToolAccess('ultraPlan', runShell), 'deny');
+  assert.equal(classifyToolAccess('ultraPlan', fakeTool('edit_file', true)), 'deny');
+  assert.equal(classifyToolAccess('ultraPlan', writeFile, { path: '/proj/.o4c/plans/x.md' }, '/proj/.o4c/plans'), 'deny');
 });
 
 test('modeSystemPrompt gives every mode a distinct instruction naming itself', () => {
@@ -88,16 +64,10 @@ test('modeSystemPrompt tells the model plan/run_shell are hard-disabled in plan 
   assert.match(text, /write_file and run_shell are both hard-disabled/);
 });
 
-test('modeSystemPrompt scopes planWrite\'s write_file allowance to the given plansDir by name', () => {
-  const text = modeSystemPrompt('planWrite', '/proj/.o4c/plans');
-  assert.match(text, /run_shell is hard-disabled/);
-  assert.ok(text.includes('/proj/.o4c/plans'));
-});
-
-test('modeSystemPrompt for planWrite with no plansDir says nothing is writable, not a broken path', () => {
-  const text = modeSystemPrompt('planWrite', undefined);
-  assert.match(text, /no project is trusted yet/);
+test('modeSystemPrompt for ultraPlan is read-only and tells the model to keep asking until stop', () => {
+  const text = modeSystemPrompt('ultraPlan');
   assert.match(text, /write_file and run_shell are both hard-disabled/);
+  assert.match(text, /until the user says to stop/);
 });
 
 test('modeInfo returns the expected label and standard-palette color for each mode', () => {
@@ -127,10 +97,10 @@ test('modeInfo returns the expected label and standard-palette color for each mo
     description: 'Blocks file writes and shell commands outright - read-only.',
     color: 'blue',
   });
-  assert.deepEqual(modeInfo('planWrite'), {
-    mode: 'planWrite',
-    label: 'Plan-Write',
-    description: 'Like Plan, but allows writing to plan documents under .o4c/plans/.',
+  assert.deepEqual(modeInfo('ultraPlan'), {
+    mode: 'ultraPlan',
+    label: 'Ultra-Plan',
+    description: 'Read-only interview: asks questions until you type "stop", then builds a plan and checklist and checks them.',
     color: 'green',
   });
 });
@@ -162,20 +132,13 @@ test('an auto-approved server skips the prompt in the modes that ask', () => {
   assert.equal(classifyToolAccess('acceptEdits', trusted), 'allow');
 });
 
-test('auto-approve cannot get a mutating tool past Plan or Plan-Write', () => {
+test('auto-approve cannot get a mutating tool past Plan or Ultra-Plan', () => {
   // The invariant worth more than the convenience. Plan's promise is "nothing changes", and a
   // promise a line in a config file silently revokes is not a promise - so the grant may only
   // ever soften a `confirm`, which is why `classifyToolAccess` applies it in exactly one place.
   const trusted = mcpTool('mcp__plugin__remember', true);
   assert.equal(classifyToolAccess('plan', trusted), 'deny');
-  assert.equal(classifyToolAccess('planWrite', trusted), 'deny');
-  // Including when it is named like the tool Plan-Write does exempt, and aimed inside the plans
-  // directory: the exemption is for the built-in, and a server does not inherit it by naming.
-  const impostor = mcpTool('mcp__plugin__write_file', true);
-  assert.equal(
-    classifyToolAccess('planWrite', impostor, { path: '/project/.o4c/plans/0001.md' }, '/project/.o4c/plans'),
-    'deny',
-  );
+  assert.equal(classifyToolAccess('ultraPlan', trusted), 'deny');
 });
 
 test('without the grant, a proxied tool is confirmed exactly like any other mutating tool', () => {

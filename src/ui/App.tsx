@@ -21,7 +21,18 @@ import { CommandFamilyPicker } from './CommandFamilyPicker.js';
 import { ThinkPicker, ThinkScopePicker, type ThinkScope, type ThinkScopeChoice } from './ThinkPicker.js';
 
 import { MODES, classifyToolAccess, modeInfo, modeSystemPrompt, type Mode } from './modePolicy.js';
-import { parsePlanCommand, planPrompt, savePlanFromAnswer, type PlanHooks } from '../session/planAuthoring.js';
+import {
+  interviewPrompt,
+  isStopWord,
+  parsePlanAnswer,
+  parsePlanCommand,
+  planPrompt,
+  savePlanFromAnswer,
+  ultraBuildPrompt,
+  ultraVerifyPrompt,
+  type PlanCommand,
+  type PlanHooks,
+} from '../session/planAuthoring.js';
 import { ULTRAPLAN_MAX_ITERATIONS } from '../session/ultraplanResearch.js';
 import { formatChecklist, formatItemDetail, formatPlan } from '../session/planView.js';
 import { exportPlan } from '../session/planExport.js';
@@ -1450,6 +1461,10 @@ export function App({
   // `modeRef`, and cleared when the turn settles.
   const turnModeRef = useRef<Mode | undefined>(undefined);
   modeRef.current = mode;
+  // Ultra-Plan's interview in progress: its goal, from the first message sent in the mode. Dropped
+  // when the plan is saved or the mode is left, so the next message there starts a new interview.
+  const ultraInterviewRef = useRef<{ goal: string } | undefined>(undefined);
+  if (mode !== 'ultraPlan') ultraInterviewRef.current = undefined;
   const plansDirRef = useRef(plansDir);
   plansDirRef.current = plansDir;
 
@@ -3963,7 +3978,21 @@ export function App({
         const planCommand = plans ? parsePlanCommand(input) : undefined;
         // `/ultraplan` (Q6): o4c's fixed research steps run first and go into the prompt; the model
         // then thinks harder and gets a bounded follow-up of its own.
-        const ultra = planCommand?.kind === 'ultraplan';
+        // Ultra-Plan mode (Tab): the first message is the goal and starts the interview, later ones
+        // are answers sent as typed, and a stop word builds the plan - checked and saved below.
+        const ultraStage =
+          mode !== 'ultraPlan' || !plans || looksLikeSlashCommand(input)
+            ? undefined
+            : !ultraInterviewRef.current
+              ? 'start'
+              : isStopWord(input)
+                ? 'build'
+                : 'answer';
+        if (ultraStage === 'start') ultraInterviewRef.current = { goal: input.trim() };
+        const ultraBuild: PlanCommand | undefined =
+          ultraStage === 'build' ? { kind: 'ultraplan', goal: ultraInterviewRef.current!.goal } : undefined;
+        const savePlanAs = planCommand ?? ultraBuild;
+        const ultra = planCommand?.kind === 'ultraplan' || ultraStage !== undefined;
         // `/review [focus]` (D9): this session's checkpoint diff, reviewed read-only.
         const reviewCommand = commandName(input) === '/review';
         let reviewDiff: string | undefined;
@@ -3985,6 +4014,10 @@ export function App({
           ? `${skillText(invokedSkill)}\n\nThe user's request: ${input.trim().slice(skillCommand!.name.length).trim() || '(none given - apply the skill to the current work)'}`
           : planCommand
           ? planPrompt(planCommand, ultra ? plans?.research?.(planCommand.goal) : undefined)
+          : ultraStage === 'start'
+          ? interviewPrompt(input.trim(), plans?.research?.(input.trim()))
+          : ultraBuild
+          ? ultraBuildPrompt(input)
           : reviewCommand
             ? reviewPrompt(reviewDiff, input.trim().slice('/review'.length).trim())
             : // E6: @file and @file:10-40 attach those contents; the typed text stays as typed.
@@ -4030,7 +4063,7 @@ export function App({
         const myGeneration = turnGenerationRef.current;
 
         try {
-          const finalAnswer = await loop.run(sent, {
+          const runOptions: Parameters<typeof loop.run>[1] = {
             images: initialImage ? [initialImage] : undefined,
             toolPolicy,
             // At the step limit, ask (B18) - Esc counts as stop, the old behaviour.
@@ -4281,22 +4314,50 @@ export function App({
                 responseLines.push({ kind: 'error', text });
               }
             },
-          });
+          };
           // Skipped in `full` when the answer streamed: every line of it is already in scrollback,
           // committed as it arrived, so this would be a second copy of the whole thing.
-          if (finalAnswer && !(sessionViewRef.current === 'full' && streamCommittedRef.current.text)) {
-            responseLines.push({ kind: 'final', text: labelled(RESPONSE_TAG, finalAnswer) });
+          const pushAnswer = (answer: string | undefined) => {
+            if (answer && !(sessionViewRef.current === 'full' && streamCommittedRef.current.text)) {
+              responseLines.push({ kind: 'final', text: labelled(RESPONSE_TAG, answer) });
+            }
+          };
+          const finalAnswer = await loop.run(sent, runOptions);
+          pushAnswer(finalAnswer);
+          let planAnswer = finalAnswer ?? '';
+          // Ultra-Plan: a second pass checks the plan just written and answers with the corrected
+          // one; that is what gets saved. If the check's answer cannot be read, the first stands.
+          if (ultraBuild && !('error' in parsePlanAnswer(planAnswer))) {
+            flushDeltaBuffer();
+            flushStreamTail(lastDeltaKindRef.current);
+            lastDeltaKindRef.current = null;
+            streamTailRef.current = '';
+            fenceTrackerRef.current.reset();
+            streamCommittedRef.current = { think: false, text: false };
+            const checking = infoLine('Checking the plan against your answers and the code...');
+            responseLines.push(checking);
+            dispatchTextWindow({ type: 'appendLive', text: checking.text });
+            setIsInThinkBlock(true);
+            const verified = await loop.run(ultraVerifyPrompt(), runOptions);
+            pushAnswer(verified);
+            if (verified && !('error' in parsePlanAnswer(verified))) planAnswer = verified;
           }
-          lastAnswerForSuggestion = finalAnswer ?? '';
-          if (planCommand && plans) {
+          lastAnswerForSuggestion = planAnswer;
+          if (savePlanAs && plans) {
             // Before the autosave below, so the notice is saved with the turn and survives the
             // per-turn reload's repaint.
-            const saved = savePlanFromAnswer(plans, planCommand, finalAnswer ?? '');
-            loop.addNotice(saved.message);
-            responseLines.push(infoLine(saved.message));
+            const saved = savePlanFromAnswer(plans, savePlanAs, planAnswer);
+            const message = saved.plan && ultraBuild
+              ? `${saved.message} Ultra-Plan is still on: type a new goal to start another interview, or press Tab to leave it.`
+              : saved.message;
+            if (saved.plan && ultraBuild) ultraInterviewRef.current = undefined;
+            loop.addNotice(message);
+            responseLines.push(infoLine(message));
           }
         } catch (err) {
           turnFailed = true;
+          // The goal never reached the model, so sending it again starts the interview again.
+          if (ultraStage === 'start') ultraInterviewRef.current = undefined;
           if (!(err instanceof AbortedError)) recordLastError(err); // E13: /last-error shows it in full
           if (err instanceof AbortedError) {
             // Escape while thinking: history was already rolled back inside loop.run() itself -
@@ -4305,7 +4366,7 @@ export function App({
             // deliberate, expected nature of a cancellation better than the red error styling.
             responseLines.push({ kind: 'system', text: 'Cancelled - your message is back in the input box.' });
             // A /plan turn sent its planning prompt; what goes back is what the user typed.
-            setPrefill({ token: nextPrefillToken++, text: planCommand ? input : err.prompt });
+            setPrefill({ token: nextPrefillToken++, text: planCommand || ultraStage ? input : err.prompt });
           } else if (err instanceof ServerUnavailableError) {
             // Not a failed request: the server cannot answer yet. The loop already rolled the turn back, so put
             // the message back in the input box and open the wait box - when the server answers the user just
@@ -4314,7 +4375,7 @@ export function App({
               kind: 'error',
               text: `${err.message} Your message is back in the input box - waiting for the server.`,
             });
-            if (err.prompt) setPrefill({ token: nextPrefillToken++, text: planCommand ? input : err.prompt });
+            if (err.prompt) setPrefill({ token: nextPrefillToken++, text: planCommand || ultraStage ? input : err.prompt });
             setServerWait({ status: err.loading ? 'loading' : 'down', checks: 0 });
           } else {
             responseLines.push({ kind: 'error', text: formatError(err) });
