@@ -40,7 +40,7 @@ import { loadO4cIgnore, o4cIgnoreComponent } from './tools/o4cIgnore.js';
 import { subdirInstructionsComponent } from './session/instructionFiles.js';
 import { createRememberTool, memoriesComponent, openGlobalMemories, setActiveMemoryStores, type MemoryStores } from './session/memories.js';
 import { setRecentTasksSource } from './session/reflect.js';
-import { ensureTrusted, findProjectRootSync, logsDirFor, resolveO4cMd, sessionsDirFor, usageFileFor, toolOutputDirFor } from './session/projectContext.js';
+import { chooseWorkDir, ensureTrusted, findProjectRootSync, isHomeDir, logsDirFor, resolveO4cMd, sessionsDirFor, usageFileFor, toolOutputDirFor } from './session/projectContext.js';
 import { recordLifecycle } from './lifecycleLog.js';
 import { globalUsageFile, UsageStore } from './session/usageStore.js';
 import { latestSession, noModelLabel, startupLine } from './session/sessionExtras.js';
@@ -551,6 +551,25 @@ program
         process.exitCode = EXIT.error;
         return;
       }
+    }
+
+    // Never in the home folder: o4c's global settings live there and it is no one project. Asked
+    // here, in the first process and before anything reads the folder, so the supervisor's workers
+    // (which inherit the folder) and every later step all start in the one the user chose. Not for
+    // `o4c acp`: an editor launches that from anywhere and names each session's folder itself.
+    if (process.env.O4C_WORKER !== '1' && !opts.acp && isHomeDir(process.cwd())) {
+      if (prompt || !process.stdin.isTTY) {
+        console.error('o4c cannot run in your home directory - cd into a project folder (a repository) and start it there.');
+        process.exitCode = EXIT.error;
+        return;
+      }
+      const workDir = await chooseWorkDir();
+      if (!workDir) {
+        console.log('Nothing started. cd into a project folder and run o4c there.');
+        return;
+      }
+      process.chdir(workDir);
+      console.log(`Working in ${workDir}.`);
     }
 
     // I2: no global config at all yet, so the setup runs by itself. Decided here, before startup writes

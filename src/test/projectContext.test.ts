@@ -4,7 +4,9 @@ import { mkdtemp, mkdir, rm, writeFile, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
+  chooseWorkDir,
   findProjectRoot,
+  isHomeDir,
   ensureTrusted,
   resolveO4cMd,
   sessionsDirFor,
@@ -295,4 +297,38 @@ test('sessionsDirFor and logsDirFor point into .o4c/ under the project root when
 test('sessionsDirFor and logsDirFor fall back to the global dirs when untrusted', () => {
   assert.ok(sessionsDirFor(undefined).endsWith(join('.o4c', 'sessions')));
   assert.ok(logsDirFor(undefined).endsWith(join('.o4c', 'logs')));
+});
+
+test('isHomeDir: the home folder however it is spelled - case ignored on Windows and macOS, not on Linux', () => {
+  assert.equal(isHomeDir('C:\\Users\\David', 'C:\\Users\\David', 'win32'), true);
+  assert.equal(isHomeDir('c:\\users\\david\\', 'C:\\Users\\David', 'win32'), true);
+  assert.equal(isHomeDir('C:\\Users\\David\\code', 'C:\\Users\\David', 'win32'), false);
+  assert.equal(isHomeDir('/home/david', '/home/david', 'linux'), true);
+  assert.equal(isHomeDir('/home/David', '/home/david', 'linux'), false);
+});
+
+test('chooseWorkDir: says why, refuses home again, takes ~/ paths, offers to create a missing folder, Enter quits', async () => {
+  await withTempDir(async (home) => {
+    await mkdir(join(home, 'proj'));
+    await writeFile(join(home, 'notes.txt'), 'x');
+    const said: string[] = [];
+    const run = async (answers: string[]) => {
+      const asked: string[] = [];
+      const dir = await chooseWorkDir(async (q) => (asked.push(q), answers.shift() ?? ''), home, (l) => said.push(l));
+      return { dir, asked };
+    };
+
+    const first = await run(['~', 'notes.txt', '~/proj']);
+    assert.equal(first.dir, join(home, 'proj'));
+    assert.match(said[0]!, /must be started in a project folder.*not in your home directory/);
+    assert.ok(said.some((l) => /home directory again/.test(l)), 'home again is refused');
+    assert.ok(said.some((l) => /is a file, not a folder/.test(l)));
+    assert.match(first.asked[0]!, /Which directory do you want to work in\?[\s\S]*workDir> $/);
+
+    const created = await run(['new-app', 'y']);
+    assert.equal(created.dir, join(home, 'new-app'));
+    assert.equal((await stat(join(home, 'new-app'))).isDirectory(), true);
+
+    assert.equal((await run([''])).dir, undefined, 'Enter on its own quits');
+  });
 });

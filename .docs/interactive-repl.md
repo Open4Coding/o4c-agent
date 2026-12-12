@@ -7,6 +7,12 @@
 - `o4c` (no prompt argument) — starts an interactive session. Conversation history persists
   across turns until you exit, so follow-up questions and multi-step tasks work naturally.
 
+Start o4c in a project folder (a repository). It will not work in your home directory (`~`,
+`C:\Users\<name>`), where it keeps its global settings: started there, it says so and asks
+`Which directory do you want to work in?` - type a path (`~/projects/my-app` works; a missing folder
+can be created), or press Enter to quit. A one-shot `o4c "prompt"` in the home directory just stops
+with that message.
+
 ## The footer
 
 The three lines under the input box:

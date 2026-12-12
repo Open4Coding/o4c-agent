@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,8 +32,11 @@ test('option parsing and exit-code rules', () => {
 function run(args: string[], input?: string): { code: number | null; stdout: string; stderr: string } {
   const dir = mkdtempSync(join(tmpdir(), 'o4c-headless-'));
   try {
+    // A project folder inside the fake home: o4c refuses to run in the home folder itself.
+    const cwd = join(dir, 'proj');
+    mkdirSync(cwd);
     const env = { ...process.env, HOME: dir, USERPROFILE: dir, O4C_LOCAL_API_KEY: '' };
-    const r = spawnSync(process.execPath, [TSX, CLI, '--provider', 'mock', ...args], { cwd: dir, env, input: input ?? '', encoding: 'utf-8', timeout: 90_000 });
+    const r = spawnSync(process.execPath, [TSX, CLI, '--provider', 'mock', ...args], { cwd, env, input: input ?? '', encoding: 'utf-8', timeout: 90_000 });
     return { code: r.status, stdout: r.stdout, stderr: r.stderr };
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -84,7 +84,10 @@ test('a real background o4c session saves into the project session store, so it 
     mkdirSync(join(dir, '.o4c'), { recursive: true });
     writeFileSync(join(dir, 'a.txt'), 'hello');
     const bg = new BackgroundSessions(join(dir, '.o4c', 'sessions-bg'));
-    const env = { ...process.env, HOME: dir, USERPROFILE: dir, O4C_LOCAL_API_KEY: '' };
+    // A fake home beside the project: o4c refuses to run in the home folder itself.
+    const home = join(dir, 'home');
+    mkdirSync(home);
+    const env = { ...process.env, HOME: home, USERPROFILE: home, O4C_LOCAL_API_KEY: '' };
     const s = bg.start('read a.txt', { exe: process.execPath, args: [TSX, CLI] }, ['--provider', 'mock'], { cwd: dir, ownerPid: process.pid, env });
     await until(() => bg.state(s).state !== 'running', 'the background o4c to finish', 90_000);
     assert.equal(bg.state(s).state, 'done', bg.tail(s));

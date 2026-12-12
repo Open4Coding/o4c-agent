@@ -87,6 +87,14 @@ async function directoryExists(path: string): Promise<boolean> {
   }
 }
 
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 async function readIfExists(path: string): Promise<string | undefined> {
   try {
     return await readFile(path, 'utf-8');
@@ -110,7 +118,7 @@ export async function findProjectRoot(cwd: string): Promise<string | undefined> 
   const home = resolve(homedir());
   let dir = resolve(cwd);
   for (;;) {
-    if (dir === home) return undefined;
+    if (isHomeDir(dir, home)) return undefined;
     if (await directoryExists(join(dir, '.o4c'))) return dir;
     const parent = dirname(dir);
     if (parent === dir) return undefined;
@@ -131,7 +139,7 @@ export function findProjectRootSync(cwd: string): string | undefined {
   const home = resolve(homedir());
   let dir = resolve(cwd);
   for (;;) {
-    if (dir === home) return undefined;
+    if (isHomeDir(dir, home)) return undefined;
     try {
       if (statSync(join(dir, '.o4c')).isDirectory()) return dir;
     } catch {
@@ -140,6 +148,56 @@ export function findProjectRootSync(cwd: string): string | undefined {
     const parent = dirname(dir);
     if (parent === dir) return undefined;
     dir = parent;
+  }
+}
+
+/**
+ * True when `dir` is the user's home folder (`~`, `C:\Users\<name>`). Compared without case on
+ * Windows and macOS, whose file systems ignore it - `c:\users\david` is the same folder there.
+ */
+export function isHomeDir(dir: string, home: string = homedir(), platform: NodeJS.Platform = process.platform): boolean {
+  const norm = (p: string) => {
+    const r = resolve(p).replace(/[\\/]+$/, '');
+    return platform === 'win32' || platform === 'darwin' ? r.toLowerCase() : r;
+  };
+  return norm(dir) === norm(home);
+}
+
+/**
+ * Started in the home folder: o4c will not work there (its global settings live in `~/.o4c`, and
+ * a whole home folder is no one project), so it says so and asks which folder to work in instead.
+ * Returns that folder - existing, or created when the user says so - or undefined when they would
+ * rather quit (Enter on its own). `~` and paths relative to the home folder are understood.
+ */
+export async function chooseWorkDir(
+  prompt: (question: string) => Promise<string> = defaultPrompt,
+  home: string = homedir(),
+  say: (line: string) => void = (line) => console.log(line),
+): Promise<string | undefined> {
+  say(
+    `o4c must be started in a project folder (a repository), not in your home directory (${home}) -` +
+      ' that is where o4c keeps its global settings.',
+  );
+  for (;;) {
+    const typed = (await prompt(`Which directory do you want to work in? (a path, e.g. ${join(home, 'projects', 'my-app')}; Enter to quit)\nworkDir> `)).trim();
+    if (!typed) return undefined;
+    const unquoted = typed.replace(/^["']|["']$/g, '');
+    const expanded = unquoted === '~' ? home : /^~[\\/]/.test(unquoted) ? join(home, unquoted.slice(2)) : unquoted;
+    const dir = resolve(home, expanded);
+    if (isHomeDir(dir, home)) {
+      say('That is your home directory again - pick a project folder inside it, or anywhere else.');
+      continue;
+    }
+    if (await directoryExists(dir)) return dir;
+    if (await fileExists(dir)) {
+      say(`${dir} is a file, not a folder.`);
+      continue;
+    }
+    const create = (await prompt(`${dir} does not exist. Create it? (y/N) `)).trim();
+    if (/^y(es)?$/i.test(create)) {
+      await mkdir(dir, { recursive: true });
+      return dir;
+    }
   }
 }
 
@@ -182,7 +240,7 @@ export async function ensureTrusted(
   // put a project's databases, checkpoints and logs in among the global files (hands-on
   // 2026-11-06, a test run started in the home folder by mistake). Not even asked, so a reflex
   // "y" cannot do it either.
-  if (resolve(cwd) === resolve(home)) {
+  if (isHomeDir(cwd, home)) {
     console.error('o4c is running in your home folder, where its global settings live, so it is not offered as a project. Running untrusted - cd into a project folder to use one.');
     return { trusted: false, projectRoot: undefined };
   }
