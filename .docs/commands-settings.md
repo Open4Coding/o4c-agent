@@ -48,6 +48,14 @@ The thinking level new sessions start at in every project.
 
 `/set-sessionname <name>` - rename this session (as shown in `/resume`).
 
+## `/set-AIName`
+
+`/set-AIName <name>` - name your AI. The startup screen shows "My name is <name>" on the row above
+the version, next to the O4C word-mark. Up to 24 characters; stored in the global config
+(`~/.o4c/config.json`, key `aiName`), so it is the same in every project. Until you set one the
+name is **Glitch**. `/set-AIName` alone shows the current name; `/set-AIName clear` goes back to
+Glitch. A change shows from the next start.
+
 ## `/set-sessionsToSave`
 
 `/set-sessionsToSave <n>` - how many sessions `/resume` keeps for this project before pruning the

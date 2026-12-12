@@ -89,6 +89,7 @@ test('KNOWN_COMMANDS matches the commands actually handled in App.tsx - /help an
     '/quit',
     '/set',
     '/set-sessionname',
+    '/set-AIName',
     '/set-sessionsToSave',
     '/set-local-sessionsToSave',
     '/set-global-sessionsToSave',

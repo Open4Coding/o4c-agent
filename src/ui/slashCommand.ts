@@ -276,6 +276,12 @@ export const COMMANDS: CommandInfo[] = [
     description: 'Rename the current session (shown in /resume). Usage: /set-sessionname <name>',
     hidden: true,
   },
+  // The name given to the AI, shown on the startup screen above the version (global config).
+  {
+    name: '/set-AIName',
+    description: 'Name your AI - shown above the version when o4c starts, in every project. Usage: /set-AIName <name>; /set-AIName clear removes it.',
+    hidden: true,
+  },
   // Same local/global naming convention as /config-highlightcolor below (bare = project-shared,
   // -local- explicit alias for the same tier, -global- = per-machine) - front-end plan item #9.
   {

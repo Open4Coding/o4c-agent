@@ -153,6 +153,7 @@ import { createProviderCallLogger, type RunLogger } from '../session/runLog.js';
 import { ConfigStore, scopeOwningEntry, type ConfigScope } from '../session/configStore.js';
 import { DEFAULT_STEP_LIMIT, describeStepLimit, parseStepLimit, resolveStepLimit, saveStepLimit } from '../session/stepLimit.js';
 import type { UsageStore } from '../session/usageStore.js';
+import { AI_NAME_CLEAR, AI_NAME_KEY, AI_NAME_MAX, aiNameIn, DEFAULT_AI_NAME, parseAiName } from '../session/aiName.js';
 import type { CodeGraphSession } from '../graph/startup.js';
 import { HIGHLIGHT_COLOR_NAMES, isValidHighlightColor, resolveHighlightColor, SELECTED_ROW_BACKGROUND, SELECTED_ROW_TEXT } from './highlightColor.js';
 import { buildSplashText, versionReport } from './splash.js';
@@ -311,6 +312,8 @@ export interface AppProps {
   startup?: string;
   /** I2: no global config yet - run /setup straight away. */
   firstRun?: boolean;
+  /** The name given to the AI (/set-AIName), shown on the startup screen above the version. */
+  aiName?: string;
   /** How the local server answered at launch (`up` when unknown/not a local server). When it is `down` or
    * `loading` the app opens the "Server is down: wait or choose another model" box straight away. */
   serverStatus?: ServerStatus;
@@ -832,6 +835,7 @@ export function App({
   tip,
   startup,
   firstRun,
+  aiName,
   projectRoot,
   thinkCaps: probedThinkCaps,
   usageStore,
@@ -897,6 +901,7 @@ export function App({
           // probeServer is set for any local server, the built-in one or a named one.
           baseUrl: provider === 'local' || probeServer ? baseUrl : undefined,
           version: packageVersion(),
+          aiName,
         }),
       },
       {
@@ -3085,6 +3090,38 @@ export function App({
         restart(id, modeRef.current);
         setTimeout(() => exit(), 0);
         return;
+      } else if (commandName(input).toLowerCase() === '/set-ainame') {
+        // The name given to the AI, shown on the startup screen above the version. One name for
+        // every project: it goes in the global config. The splash is already in the scrollback,
+        // so a change shows from the next start.
+        pushBlock([userLine(input)]);
+        const raw = input.slice(commandName(input).length).trim();
+        const usage = `Usage: /set-AIName <name> - up to ${AI_NAME_MAX} characters, shown above the version when o4c starts. /set-AIName ${AI_NAME_CLEAR} goes back to ${DEFAULT_AI_NAME}.`;
+        try {
+          if (!raw) {
+            const current = aiNameIn((await configStore.resolve())[AI_NAME_KEY]);
+            pushBlock([infoLine(`AI name: ${current ?? `${DEFAULT_AI_NAME} (the default)`}.\n${usage}`)]);
+          } else if (raw.toLowerCase() === AI_NAME_CLEAR) {
+            await configStore.set('global', AI_NAME_KEY, undefined);
+            pushBlock([infoLine(`AI name back to the default, ${DEFAULT_AI_NAME}, from the next start.`)]);
+          } else {
+            const r = parseAiName(raw);
+            if (!r.ok) {
+              pushBlock([{ kind: 'error', text: `${r.reason} ${usage}` }]);
+            } else {
+              await configStore.set('global', AI_NAME_KEY, r.name);
+              const shown = aiNameIn((await configStore.resolve())[AI_NAME_KEY]);
+              pushBlock([
+                infoLine(
+                  `AI name set to ${r.name} (global). It shows above the version from the next start.` +
+                    (shown !== r.name && shown ? `\nThis project's config sets its own AI name, ${shown}, which wins here.` : ''),
+                ),
+              ]);
+            }
+          }
+        } catch (err) {
+          pushBlock([{ kind: 'error', text: formatError(err) }]);
+        }
       } else if (
         commandName(input) === '/set-steplimit' ||
         commandName(input) === '/set-local-steplimit' ||

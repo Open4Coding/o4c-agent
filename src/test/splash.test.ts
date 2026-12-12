@@ -46,6 +46,16 @@ test('the version sits to the right of the word-mark\'s bottom row', () => {
   assert.ok(!rows.slice(0, 4).some((r) => r.includes('v0.3.12')), 'only on the bottom row');
 });
 
+test('the AI name sits one row above the version, starting in the same column', () => {
+  const text = buildSplashText({ location: '/p', provider: 'local', model: 'm', modeLabel: 'Manual', version: '0.3.12', aiName: 'Phoebe' });
+  const rows = text.split('\n');
+  assert.equal(rows[3], '█   █      █  █      My name is Phoebe');
+  assert.equal(rows[4], '█████      █  █████  v0.3.12');
+  assert.equal(rows[3].indexOf('My name'), rows[4].indexOf('v0.3.12'));
+  const none = buildSplashText({ location: '/p', provider: 'local', model: 'm', modeLabel: 'Manual', version: '0.3.12' }).split('\n');
+  assert.equal(none[3], '█   █      █  █      My name is Glitch (/set-AIName to rename)', 'no name set: the default and how to change it');
+});
+
 test('/version names the version, the install kind, Node and the OS', () => {
   assert.equal(
     versionReport('0.3.12', true, 'v26.9.0', 'win32 x64'),

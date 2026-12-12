@@ -1,5 +1,6 @@
 import { packageVersion } from '../packageRoot.js';
 import { isSingleExecutable } from '../sea.js';
+import { DEFAULT_AI_NAME } from '../session/aiName.js';
 
 /**
  * The startup splash header - an "O4C" ASCII word-mark plus a snapshot of what this session is
@@ -33,6 +34,9 @@ export interface SplashInfo {
   modeLabel: string;
   /** o4c's own version, drawn to the right of the word-mark's bottom row. */
   version?: string;
+  /** The name given to the AI (/set-AIName), drawn one row above the version as "My name is ...".
+   * Undefined = none set: the default, Glitch, plus how to rename it. */
+  aiName?: string;
 }
 
 export function buildSplashText(info: SplashInfo): string {
@@ -42,6 +46,11 @@ export function buildSplashText(info: SplashInfo): string {
 
   // The version sits on the word-mark's baseline, like a label set beside a logo.
   const rows = WORD_MARK.split('\n');
+  // The AI's name sits on the row above it. Every word-mark row is the same width, so both labels
+  // start in the same column.
+  rows[rows.length - 2] += info.aiName
+    ? `  My name is ${info.aiName}`
+    : `  My name is ${DEFAULT_AI_NAME} (/set-AIName to rename)`;
   if (info.version) rows[rows.length - 1] += `  v${info.version}`;
   return [rows.join('\n'), '', info.location, providerLine, `Mode: ${info.modeLabel}`].join('\n');
 }

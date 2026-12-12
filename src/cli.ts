@@ -30,6 +30,7 @@ import { runEvalCli, STATS_MARK } from './eval/evalRunner.js';
 import { setSyntaxCheckMode } from './tools/syntaxCheck.js';
 import { setShellTimeoutDefault } from './tools/runShell.js';
 import { resolveStepLimit } from './session/stepLimit.js';
+import { AI_NAME_KEY, aiNameIn } from './session/aiName.js';
 import { currentShell, setShell, SHELL_CONFIG_KEY, shellPromptLine } from './tools/shell.js';
 import { describeJob, killOwnedJobs, setJobsDir, unreportedFinished } from './tools/jobs.js';
 import { fileStateComponent, fileStatePath } from './session/fileState.js';
@@ -306,6 +307,7 @@ async function runRepl(
   tip?: string,
   startup?: string,
   firstRun?: boolean,
+  aiName?: string,
 ): Promise<void> {
   if (!process.stdin.isTTY) {
     console.error(
@@ -389,6 +391,7 @@ async function runRepl(
       tip,
       startup,
       firstRun,
+      aiName,
       restart,
       initialMode,
       sessionView,
@@ -755,6 +758,8 @@ program
     // UI already uses everywhere else.
     const highlightColor =
       typeof resolvedConfig.highlightColor === 'string' ? resolvedConfig.highlightColor : theme.accent;
+    // The AI's name (/set-AIName) for the startup screen; re-read on every launch and restart.
+    const aiName = aiNameIn(resolvedConfig[AI_NAME_KEY]);
     // How much of a saved session the repaint shows (/set-sessionview, + -local-/-global-): re-read on
     // every launch and restart like the other config keys, so a change needs no handoff argument.
     const sessionView = parseSessionView(resolvedConfig.sessionView);
@@ -1448,6 +1453,7 @@ program
         tip,
         startup,
         firstStart,
+        aiName,
       );
       return;
     }

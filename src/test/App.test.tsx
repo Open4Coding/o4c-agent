@@ -478,6 +478,7 @@ async function setup(opts: {
   // Test isolation for /config-global-highlightcolor - see AppProps.configGlobalDir's own doc
   // comment. Omitted means the real ~/.o4c, exactly like every other test that never touches it.
   configGlobalDir?: string;
+  aiName?: string;
   // Mirrors the AppProps of the same names - off/undefined for every test that doesn't exercise the
   // end-of-turn session reload.
   reloadAfterTurn?: boolean;
@@ -555,6 +556,7 @@ async function setup(opts: {
       baseUrl: '',
       initialHighlightColor: '#FFBF00',
       configGlobalDir: opts.configGlobalDir,
+      aiName: opts.aiName,
       reloadAfterTurn: opts.reloadAfterTurn,
       initialMode: opts.initialMode,
       sessionView: opts.sessionView,
@@ -736,6 +738,36 @@ test('/endpoint <name> selects a saved endpoint and restarts from config; an unk
     await waitFor(() => restartCalls.length === 1);
     assert.deepEqual(restartFromConfig, [true], 'the new process reads the provider from config, not from this one');
     assert.equal(JSON.parse(await readFile(join(configGlobalDir, 'config.json'), 'utf-8')).provider, 'bedrock');
+  });
+});
+
+test('/set-AIName saves the name to the global config, shows it, and clear removes it', async () => {
+  await withTempDir(async (dir) => {
+    const configGlobalDir = join(dir, 'fake-global');
+    await mkdir(configGlobalDir, { recursive: true });
+    await writeFile(join(configGlobalDir, 'config.json'), '{}', 'utf-8');
+    const { stdin, frames } = await setup({ dir, configGlobalDir });
+    const saved = async () => JSON.parse(await readFile(join(configGlobalDir, 'config.json'), 'utf-8')).aiName;
+    await submit(stdin, '/set-AIName   Phoebe ');
+    await waitFor(() => anyFrameIncludes(frames, 'AI name set to Phoebe (global)'));
+    assert.equal(await saved(), 'Phoebe');
+    await submit(stdin, `/set-AIName ${'x'.repeat(30)}`);
+    await waitFor(() => anyFrameIncludes(frames, 'longer than 24 characters'));
+    assert.equal(await saved(), 'Phoebe', 'a refused name changes nothing');
+    await submit(stdin, '/set-AIName clear');
+    await waitFor(() => anyFrameIncludes(frames, 'AI name back to the default, Glitch'));
+    assert.equal(await saved(), undefined);
+  });
+});
+
+test('the startup screen says the AI name above the version, Glitch until one is set', async () => {
+  await withTempDir(async (dir) => {
+    const { frames } = await setup({ dir, aiName: 'Phoebe' });
+    await waitFor(() => anyFrameIncludes(frames, '█   █      █  █      My name is Phoebe'));
+  });
+  await withTempDir(async (dir) => {
+    const { frames } = await setup({ dir });
+    await waitFor(() => anyFrameIncludes(frames, 'My name is Glitch (/set-AIName to rename)'));
   });
 });
 
@@ -1328,13 +1360,14 @@ test('the command palette narrows as more is typed', async () => {
     await type(stdin, '/c');
     // Not "/mode" - App.tsx's always-visible "Mode: Manual (/mode or Tab)" status line
     // contains that substring regardless of the palette, so it would never disappear. "/set" has
-    // no such collision anywhere else on screen.
-    await waitFor(() => !(lastFrame() ?? '').includes('/set'));
+    // one: the splash's "My name is Glitch (/set-AIName to rename)", so that one is skipped.
+    const paletteSet = /\/set(?!-AIName to rename)/;
+    await waitFor(() => !paletteSet.test(lastFrame() ?? ''));
 
     const frame = lastFrame() ?? '';
     assert.ok(frame.includes('/clear'));
     assert.ok(frame.includes('/context'));
-    assert.equal(frame.includes('/set'), false);
+    assert.equal(paletteSet.test(frame), false);
     // A bare substring check for "/resume" would false-positive here - /clear's own
     // description literally says "...still resumable via /resume)." Check for the actual
     // list-entry pattern (name immediately followed by the palette's " — " separator) instead.

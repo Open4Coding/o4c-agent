@@ -28,6 +28,7 @@ export const SETTINGS: readonly SettingRow[] = [
   { command: '/set-autoallowreadonly', key: 'autoAllowReadOnly', unset: 'off (default)' },
   { command: '/set-pinnedcommands', key: 'pinnedCommands', unset: 'none' },
   { command: '/set-sessionname', unset: 'this session\'s title' },
+  { command: '/set-AIName', key: 'aiName', unset: 'Glitch (default)' },
   { command: '/config-highlightcolor', key: 'highlightColor', unset: 'default' },
   { command: '/config-editor', key: 'editor', unset: 'VISUAL / EDITOR' },
   { command: '/config-contextwindow-modelinitiatedsearches', key: 'modelInitiatedSearches', unset: 'auto (default)' },
