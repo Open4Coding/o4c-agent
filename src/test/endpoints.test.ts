@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ConfigStore } from '../session/configStore.js';
-import { baseUrlOf, describeEndpoint, endpointFor, listModels, normalizeUrl, parseEndpoints, PRESETS, saveEndpoint, selectProvider, suggestLocalName, validName } from '../session/endpoints.js';
+import { baseUrlOf, closeEndpointModel, describeEndpoint, endpointFor, listModels, normalizeUrl, parseEndpoints, PRESETS, saveEndpoint, selectProvider, suggestLocalName, validName } from '../session/endpoints.js';
 
 test('URLs: whatever the user pastes, the base the provider appends /v1/... to', () => {
   assert.equal(normalizeUrl(' https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions/ '), 'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1');
@@ -108,4 +108,25 @@ test('saveEndpoint keeps the local flag', async () => {
   const store = new ConfigStore(undefined, mkdtempSync(join(tmpdir(), 'o4c-ep-local-')));
   await saveEndpoint(store, { name: 'phoebe', url: 'http://10.0.0.5:8080', model: 'qwen', local: true }, undefined, false);
   assert.deepEqual((await store.readScope('global')).endpoints, { phoebe: { url: 'http://10.0.0.5:8080', model: 'qwen', local: true } });
+});
+
+test('closeEndpointModel posts the model to <base>/models/unload and reads every answer a server gives', async () => {
+  const seen: string[] = [];
+  const answer = (status: number, body: unknown) =>
+    (async (input: string | URL | Request, init?: RequestInit) => {
+      seen.push(`${init?.method} ${String(input)} ${String(init?.body)} ${(init?.headers as Record<string, string>).Authorization ?? '-'}`);
+      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+    }) as typeof fetch;
+  const ep = { baseUrl: 'http://box:8741', model: 'qwen4-35b-a3b-q8' };
+  assert.deepEqual(await closeEndpointModel(ep, 'k', answer(200, { success: true })), { outcome: 'closed' });
+  assert.deepEqual(seen, ['POST http://box:8741/models/unload {"model":"qwen4-35b-a3b-q8"} Bearer k']);
+  // The live router's wording for a model that is already unloaded.
+  assert.deepEqual(await closeEndpointModel(ep, undefined, answer(400, { error: { code: 400, message: 'model is not running' } })), { outcome: 'not-running' });
+  // Single-model servers (plain llama-server, Halogen) have no such route.
+  assert.deepEqual(await closeEndpointModel(ep, undefined, answer(404, 'Not Found')), { outcome: 'unsupported', status: 404 });
+  assert.deepEqual(await closeEndpointModel(ep, undefined, answer(400, { error: { message: 'model is not found' } })), { outcome: 'failed', detail: '400: model is not found' });
+  const down = (async () => {
+    throw new Error('connect ECONNREFUSED');
+  }) as unknown as typeof fetch;
+  assert.deepEqual(await closeEndpointModel(ep, undefined, down), { outcome: 'failed', detail: 'connect ECONNREFUSED' });
 });

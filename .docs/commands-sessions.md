@@ -259,6 +259,22 @@ Which model service o4c runs on: `local`, `anthropic`, or an endpoint you added.
 `provider` in the global config and restarts o4c on it. `-p <name>` on the command line selects an
 endpoint for one run.
 
+Typing `/endpoint ` (with the space) drops the names down under the input, the one in use marked;
+they narrow as you type the start of a name, ↑/↓ move, Enter picks the selected one and Esc closes
+the list. `/endpoint-close ` gets the same dropdown, listing only local endpoints.
+
+## `/endpoint-close [name]`
+
+Shuts down the model of a local endpoint to free its server's memory (GPU memory, on a shared-memory
+machine), without removing the endpoint: it stays saved and `/endpoint <name>` still lists it. Without a
+name o4c shows the local endpoints to pick from, the one in use marked.
+
+It asks the server to unload with `POST <url>/models/unload` and the endpoint's model. That works on a
+llama.cpp **router** (llama-server started with `--models-preset` or `--models-dir`), which loads the
+model again by itself on the next request - so closing the endpoint o4c is on just means your next
+message waits for the reload. A single-model server (plain llama-server, Halogen) has no such route:
+o4c says so, and that model stays loaded until it is stopped on its own machine.
+
 ## `/models`
 
 The models of the endpoint o4c is on, from the endpoint itself: GitHub Copilot lists the ones your plan

@@ -5,6 +5,8 @@ import {
   commandName,
   isComposingCommand,
   matchCommands,
+  endpointArgTyped,
+  matchEndpointNames,
   commandForHelpTarget,
   KNOWN_COMMANDS,
   COMMANDS,
@@ -135,6 +137,7 @@ test('KNOWN_COMMANDS matches the commands actually handled in App.tsx - /help an
     '/endpoint',
     '/models',
     '/endpoint-add',
+    '/endpoint-close',
     '/goal',
     '/hooks',
     '/set-blockgap',
@@ -309,4 +312,21 @@ test('a dynamic row joins its family picker but not the bare palette', () => {
 test('/help-<dynamic row> resolves, because it is an exact-name lookup', () => {
   const extra = [{ name: '/mcp-fixture-review', description: 'Review one file', hidden: true }];
   assert.equal(commandForHelpTarget('mcp-fixture-review', extra)?.description, 'Review one file');
+});
+
+test('endpointArgTyped: only "/endpoint " or "/endpoint-close " plus one partial word opens the endpoint dropdown', () => {
+  assert.deepEqual(endpointArgTyped('/endpoint '), { command: '/endpoint', prefix: '' });
+  assert.deepEqual(endpointArgTyped('/endpoint amd-q'), { command: '/endpoint', prefix: 'amd-q' });
+  assert.deepEqual(endpointArgTyped('/Endpoint-Close ph'), { command: '/endpoint-close', prefix: 'ph' });
+  assert.equal(endpointArgTyped('/endpoint'), undefined, 'no space yet: the command palette is showing');
+  assert.equal(endpointArgTyped('/endpoint a b'), undefined);
+  assert.equal(endpointArgTyped('/endpoint-add '), undefined);
+  assert.equal(endpointArgTyped('/models '), undefined);
+});
+
+test('matchEndpointNames keeps the given order and matches the start of the name, any case', () => {
+  const list = [{ name: 'phoebe' }, { name: 'amd-qwen4-q8' }, { name: 'amd-qwen4-q4' }];
+  assert.deepEqual(matchEndpointNames(list, '').map((e) => e.name), ['phoebe', 'amd-qwen4-q8', 'amd-qwen4-q4']);
+  assert.deepEqual(matchEndpointNames(list, 'AMD-QWEN4-Q').map((e) => e.name), ['amd-qwen4-q8', 'amd-qwen4-q4']);
+  assert.deepEqual(matchEndpointNames(list, 'qwen'), []);
 });

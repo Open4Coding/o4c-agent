@@ -212,6 +212,50 @@ export async function listModels(
   }
 }
 
+/** What `/endpoint-close` got back from the server. */
+export type CloseResult =
+  | { outcome: 'closed' }
+  | { outcome: 'not-running' }
+  | { outcome: 'unsupported'; status: number }
+  | { outcome: 'failed'; detail: string };
+
+/**
+ * `/endpoint-close`: asks the endpoint's server to unload its model and free the memory, keeping the
+ * endpoint saved. Only a llama.cpp router (llama-server with `--models-preset`/`--models-dir`) has
+ * `POST /models/unload`; it reloads the model by itself on the next request. A single-model server
+ * (plain llama-server, Halogen, a hosted API) answers 404/405 - it keeps its model until it is
+ * stopped on its own machine, and the caller says so.
+ */
+export async function closeEndpointModel(
+  endpoint: Pick<Endpoint, 'baseUrl' | 'model'>,
+  apiKey: string | undefined,
+  fetchImpl: typeof fetch = (...a) => fetch(...a),
+): Promise<CloseResult> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`${endpoint.baseUrl}/models/unload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+      body: JSON.stringify({ model: endpoint.model }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (err) {
+    return { outcome: 'failed', detail: err instanceof Error ? err.message : String(err) };
+  }
+  if (res.ok) return { outcome: 'closed' };
+  if (res.status === 404 || res.status === 405 || res.status === 501) return { outcome: 'unsupported', status: res.status };
+  const text = await res.text().catch(() => '');
+  let message = text;
+  try {
+    message = (JSON.parse(text) as { error?: { message?: string } }).error?.message ?? text;
+  } catch {
+    // not JSON: keep the raw text
+  }
+  // The router's own wording when the model is already unloaded (checked against a live router).
+  if (res.status === 400 && /not running/i.test(message)) return { outcome: 'not-running' };
+  return { outcome: 'failed', detail: `${res.status}${message ? `: ${message.slice(0, 200)}` : ''}` };
+}
+
 /** Saves an endpoint (and its key) to the global config; `select` also makes it the provider. */
 export async function saveEndpoint(
   store: ConfigStore,

@@ -543,6 +543,10 @@ export const COMMANDS: CommandInfo[] = [
     description: 'Add a model service: a local AI server (as many as you have), Amazon Bedrock, OpenAI, OpenRouter, GitHub Copilot, or any OpenAI-compatible URL. Asks where, the key and model, checks one real tool call, saves it.',
   },
   {
+    name: '/endpoint-close',
+    description: "Unload the model of a local endpoint to free its server's memory; the endpoint stays saved and the model loads again on its next request (llama.cpp router servers). Usage: /endpoint-close [name]",
+  },
+  {
     name: '/goal',
     description: 'Set a goal o4c keeps working toward until it is verified (goalVerifyCommand, or the model replying GOAL MET) or a turn budget is spent. Usage: /goal [budget N] <goal> | /goal | /goal off',
   },
@@ -674,6 +678,29 @@ export function commandName(input: string): string {
  */
 export function isComposingCommand(value: string): boolean {
   return looksLikeSlashCommand(value) && !value.includes(' ');
+}
+
+/** The commands whose argument is an endpoint name, and so get the endpoint dropdown. */
+export const ENDPOINT_ARG_COMMANDS = ['/endpoint', '/endpoint-close'] as const;
+export type EndpointArgCommand = (typeof ENDPOINT_ARG_COMMANDS)[number];
+
+/**
+ * The dropdown under the input while an endpoint name is being typed: `/endpoint ` or
+ * `/endpoint-close ` followed by nothing or the start of a name. Returns the command and the
+ * typed prefix, or undefined when the input is anything else (no space yet - that is the command
+ * palette's turn - a second word, or another command).
+ */
+export function endpointArgTyped(value: string): { command: EndpointArgCommand; prefix: string } | undefined {
+  const m = /^(\/[a-z-]+) (\S*)$/i.exec(value);
+  if (!m) return undefined;
+  const command = ENDPOINT_ARG_COMMANDS.find((c) => c === m[1].toLowerCase());
+  return command ? { command, prefix: m[2] } : undefined;
+}
+
+/** The names that start with `prefix` (case-insensitive), in the order given. */
+export function matchEndpointNames<T extends { name: string }>(choices: readonly T[], prefix: string): T[] {
+  const p = prefix.toLowerCase();
+  return choices.filter((c) => c.name.toLowerCase().startsWith(p));
 }
 
 /**

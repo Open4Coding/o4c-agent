@@ -741,6 +741,60 @@ test('/endpoint <name> selects a saved endpoint and restarts from config; an unk
   });
 });
 
+test('typing "/endpoint " drops down the endpoint names, narrowing as you type; Enter picks the selected one', async () => {
+  await withTempDir(async (dir) => {
+    const configGlobalDir = join(dir, 'fake-global');
+    await mkdir(configGlobalDir, { recursive: true });
+    await writeFile(
+      join(configGlobalDir, 'config.json'),
+      JSON.stringify({
+        provider: 'local',
+        endpoints: {
+          'amd-q8': { url: 'http://box:8741', model: 'qwen4-q8', local: true },
+          'amd-q4': { url: 'http://box:8742', model: 'qwen4-q4', local: true },
+          bedrock: { url: 'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1', model: 'openai.gpt-oss-20b-1:0' },
+        },
+      }),
+      'utf-8',
+    );
+    const { stdin, frames, restartCalls } = await setup({ dir, configGlobalDir });
+    await type(stdin, '/endpoint ');
+    await waitFor(() => anyFrameIncludes(frames, 'amd-q8 - local server at http://box:8741'));
+    // The harness runs on the `mock` provider, so no row is marked "(in use)" here.
+    assert.ok(anyFrameIncludes(frames, 'local - your own model server'), '/endpoint also offers the built-ins');
+    assert.ok(anyFrameIncludes(frames, 'bedrock - openai.gpt-oss-20b-1:0'));
+    await type(stdin, 'amd-q4');
+    await waitFor(() => !(frames.at(-1) ?? '').includes('amd-q8 - local server'));
+    stdin.write(ENTER);
+    await waitFor(() => restartCalls.length === 1);
+    assert.equal(JSON.parse(await readFile(join(configGlobalDir, 'config.json'), 'utf-8')).provider, 'amd-q4');
+  });
+});
+
+test('typing "/endpoint-close " lists only local endpoints', async () => {
+  await withTempDir(async (dir) => {
+    const configGlobalDir = join(dir, 'fake-global');
+    await mkdir(configGlobalDir, { recursive: true });
+    await writeFile(
+      join(configGlobalDir, 'config.json'),
+      JSON.stringify({
+        provider: 'local',
+        endpoints: {
+          'amd-q8': { url: 'http://box:8741', model: 'qwen4-q8', local: true },
+          bedrock: { url: 'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1', model: 'openai.gpt-oss-20b-1:0' },
+        },
+      }),
+      'utf-8',
+    );
+    const { stdin, frames } = await setup({ dir, configGlobalDir });
+    await type(stdin, '/endpoint-close ');
+    await waitFor(() => anyFrameIncludes(frames, 'amd-q8 - local server at http://box:8741'));
+    const last = frames.at(-1) ?? '';
+    assert.ok(!last.includes('bedrock - '), 'a hosted endpoint has no model to close');
+    assert.ok(!last.includes('anthropic - the Claude API'));
+  });
+});
+
 test('/set-AIName saves the name to the global config, shows it, and clear removes it', async () => {
   await withTempDir(async (dir) => {
     const configGlobalDir = join(dir, 'fake-global');

@@ -95,7 +95,7 @@ import {
   parseContextWindowType,
 } from './contextWindowSetting.js';
 import { formatError } from './formatError.js';
-import { baseUrlOf, checkEndpoint, describeEndpoint, ENDPOINTS_KEY, listModels, normalizeUrl, parseEndpoints, PRESETS, saveEndpoint, selectProvider, suggestLocalName, validName } from '../session/endpoints.js';
+import { baseUrlOf, checkEndpoint, closeEndpointModel, describeEndpoint, ENDPOINTS_KEY, listModels, normalizeUrl, parseEndpoints, PRESETS, saveEndpoint, selectProvider, suggestLocalName, validName } from '../session/endpoints.js';
 import { copilotAccount, copilotLoginHelp, copilotModels, normalizeHost, resolveCopilotToken, validHost } from '../providers/copilot.js';
 import { loadCredentials } from '../session/credentials.js';
 import { formatConfirmMessage, previewLineCount } from './confirmPreview.js';
@@ -232,6 +232,8 @@ import {
   looksLikeSlashCommand,
   isComposingCommand,
   matchCommands,
+  endpointArgTyped,
+  matchEndpointNames,
   commandName,
   commandForHelpTarget,
   allCommands,
@@ -999,6 +1001,8 @@ export function App({
   // a draft the user is typing).
   const inputValueRef = useRef('');
   const [paletteDismissed, setPaletteDismissed] = useState(false);
+  // The saved endpoints, read when `/endpoint ` or `/endpoint-close ` is typed, for the name dropdown.
+  const [endpointChoices, setEndpointChoices] = useState<{ name: string; label: string; local: boolean }[]>([]);
   // Bumped to force InputBox to clear its text after a palette selection fills in and submits a
   // command programmatically (see resetToken's doc comment on InputBox).
   const [inputResetToken, setInputResetToken] = useState(0);
@@ -3751,6 +3755,44 @@ export function App({
           restart(currentSessionIdRef.current, modeRef.current, true);
           setTimeout(() => exit(), 0);
         }
+      } else if (commandName(input) === '/endpoint-close') {
+        // Unload a local endpoint's model on its server; the endpoint itself stays saved.
+        pushBlock([userLine(input)]);
+        const locals = parseEndpoints(await configStore.get(ENDPOINTS_KEY).catch(() => undefined)).endpoints.filter((e) => e.local);
+        const arg = input.slice(commandName(input).length).trim();
+        const mark = (n: string) => (n === provider ? ' (in use)' : '');
+        const choice = arg
+          ? arg
+          : locals.length
+            ? await pickChoice('Close the model of (↑/↓, Enter, Esc to cancel):', locals.map((e) => ({ key: e.name, label: `${describeEndpoint(e)}${mark(e.name)}` })))
+            : undefined;
+        const endpoint = choice ? locals.find((e) => e.name === choice) : undefined;
+        if (!arg && !locals.length) {
+          pushBlock([infoLine('No local endpoints to close. /endpoint-add saves a local AI server under its own name.')]);
+        } else if (!choice) {
+          pushBlock([infoLine('Nothing closed.')]);
+        } else if (!endpoint) {
+          pushBlock([{ kind: 'error', text: `No local endpoint named "${choice}". /endpoint-close lists them; only local AI servers have a model to close.` }]);
+        } else {
+          const key = (await loadCredentials(configStore).catch(() => undefined))?.values[endpoint.name];
+          if (key) registerSecret(key);
+          pushBlock([infoLine(`Closing ${endpoint.model} on ${endpoint.name}...`)]);
+          const result = await closeEndpointModel(endpoint, key);
+          const again = endpoint.name === provider ? ' o4c is on this endpoint, so your next message loads it again.' : ` /endpoint ${endpoint.name} loads it again.`;
+          if (result.outcome === 'closed') {
+            pushBlock([infoLine(`Closed: the server is unloading ${endpoint.model}, which frees its memory in a moment. ${endpoint.name} stays saved.${again}`)]);
+          } else if (result.outcome === 'not-running') {
+            pushBlock([infoLine(`${endpoint.model} was not loaded on ${endpoint.name} - nothing to close.`)]);
+          } else if (result.outcome === 'unsupported') {
+            pushBlock([
+              infoLine(
+                `${endpoint.name} cannot unload its model from o4c (its server answered ${result.status} to /models/unload). A single-model server such as plain llama-server or Halogen keeps its model until it is stopped on its own machine.`,
+              ),
+            ]);
+          } else {
+            pushBlock([{ kind: 'error', text: `Could not close ${endpoint.model} on ${endpoint.name}: ${result.detail}` }]);
+          }
+        }
       } else if (commandName(input) === '/models') {
         // The endpoint's own model list: pick one, check it with one real tool call, save, restart on it.
         pushBlock([userLine(input)]);
@@ -5148,6 +5190,35 @@ export function App({
   }, []);
 
   const paletteMatches = isComposingCommand(inputValue) ? matchCommands(inputValue, mcpCommands) : [];
+  // `/endpoint ` and `/endpoint-close `: the endpoint names as a dropdown under the input, narrowing as
+  // the name is typed. /endpoint also offers the built-ins; /endpoint-close only local servers.
+  const endpointArg = endpointArgTyped(inputValue);
+  const endpointArgCommand = endpointArg?.command;
+  useEffect(() => {
+    if (!endpointArgCommand) return;
+    let live = true;
+    void configStore
+      .get(ENDPOINTS_KEY)
+      .catch(() => undefined)
+      .then((value) => {
+        if (!live) return;
+        const mark = (n: string) => (n === provider ? ' (in use)' : '');
+        setEndpointChoices([
+          { name: 'local', label: `local - your own model server${mark('local')}`, local: false },
+          { name: 'anthropic', label: `anthropic - the Claude API${mark('anthropic')}`, local: false },
+          ...parseEndpoints(value).endpoints.map((e) => ({ name: e.name, label: `${describeEndpoint(e)}${mark(e.name)}`, local: !!e.local })),
+        ]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [endpointArgCommand, configStore, provider]);
+  const endpointMatches = endpointArg
+    ? matchEndpointNames(
+        endpointChoices.filter((c) => endpointArg.command === '/endpoint' || c.local),
+        endpointArg.prefix,
+      )
+    : [];
   const paletteOpen =
     !paletteDismissed &&
     !confirmDialog &&
@@ -5161,6 +5232,19 @@ export function App({
     !serverWait &&
     !familyOpen &&
     paletteMatches.length > 0;
+  const endpointPickerOpen =
+    !paletteDismissed &&
+    !isProcessing &&
+    !confirmDialog &&
+    !resumePicker &&
+    !modePicker &&
+    !viewPicker &&
+    !choicePicker &&
+    !thinkScopePicker &&
+    !stopConfirm &&
+    !clearConfirm &&
+    !serverWait &&
+    endpointMatches.length > 0;
 
   return (
     <Box flexDirection="column">
@@ -5217,7 +5301,7 @@ export function App({
         disabled={isProcessing}
         onQueue={handleQueue}
         active={!confirmDialog && !stopConfirm && !clearConfirm && !serverWait && !resumePicker && !modePicker && !thinkPicker && !thinkScopePicker && !viewPicker && !choicePicker}
-        suppressNav={paletteOpen || familyOpen}
+        suppressNav={paletteOpen || familyOpen || endpointPickerOpen}
         mouse={mouseOn}
         onChange={handleInputChange}
         resetToken={inputResetToken}
@@ -5353,6 +5437,18 @@ export function App({
           onSelect={handlePaletteSelect}
           onCancel={handlePaletteCancel}
           highlightColor={highlightColor}
+        />
+      ) : endpointPickerOpen && endpointArg ? (
+        <SelectList
+          items={endpointMatches}
+          getKey={(c) => c.name}
+          maxVisible={20}
+          borderColor={highlightColor}
+          selectedBackground={SELECTED_ROW_BACKGROUND}
+          selectedTextColor={SELECTED_ROW_TEXT}
+          onSelect={(c) => runCommand(`${endpointArg.command} ${c.name}`)}
+          onCancel={handlePaletteCancel}
+          rowText={(c) => c.label}
         />
       ) : null}
       {queuedPreview.map((q, i) => (
