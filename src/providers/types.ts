@@ -170,6 +170,15 @@ export interface Usage {
   /** Speculative-decoding tokens drafted and accepted (`timings.draft_n` / `draft_n_accepted`). */
   draftTokens?: number;
   draftAccepted?: number;
+  /**
+   * Tokens the model spent thinking (`usage.completion_tokens_details.reasoning_tokens`).
+   *
+   * A SUBSET of `outputTokens`, not a third direction: a measured reply was 26 completion tokens
+   * of which 24 were reasoning. Shown separately because the two buy very different things, and a
+   * model that thinks away its whole budget looks identical to a productive one in the ↓ figure
+   * alone. Optional and never fabricated - absent when the server does not report it.
+   */
+  thinkTokens?: number;
 }
 
 export interface CompletionResponse {

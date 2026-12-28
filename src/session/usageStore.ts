@@ -43,8 +43,13 @@ import { dirname, join } from 'node:path';
  *
  * v4 (plan 0006 A1) added the prompt-cache figures to each session: `cached` and `processed` prompt
  * tokens, `prefillMs`, and speculative `draftN`/`draftAccepted`. Same rule as v3: absent reads as 0.
+ *
+ * v5 added `think`: the tokens the model spent reasoning, a subset of `output`, for the footer's
+ * s-tks figure. Same rule again - absent reads as 0, so a v4 file keeps its totals and starts
+ * counting thinking from this launch. The version had to move for the v3 reason: it is a counter,
+ * and the freeze-on-newer rule is what stops an older build from dropping it on the next write.
  */
-export const USAGE_FILE_VERSION = 4;
+export const USAGE_FILE_VERSION = 5;
 
 /** How many sessions' subtotals to keep. Bounded so the file cannot grow without limit, but more
  * than one: concurrent o4c sessions in the same project are a supported case, and a single
@@ -71,6 +76,15 @@ export interface ProcessSpend extends TokenSpend {
   prefillMs: number;
   draftN: number;
   draftAccepted: number;
+  /**
+   * Tokens spent thinking (v5). A SUBSET of `output`, not a separate pool - the model's reasoning
+   * is part of what it generated. Shown apart in the footer because the two buy different things.
+   *
+   * Optional for the same reason `lastTurn` is: a caller that does not report it (an older build,
+   * a provider that never says) reads as 0 through `sane()` rather than failing to compile or
+   * zeroing the rest of the record.
+   */
+  think?: number;
   /** The last turn's prefill/think/answer split (`agent/phaseTimer.ts`), when this process ran one. */
   lastTurn?: TurnPhases;
 }
@@ -87,8 +101,9 @@ export interface TurnPhases {
   answerMs: number;
 }
 
-/** The v4 counters, in one list so parse, add and zero cannot drift apart. */
-const CACHE_FIELDS = ['cached', 'processed', 'prefillMs', 'draftN', 'draftAccepted'] as const;
+/** The per-session counters beyond input/output, in one list so parse, add and zero cannot drift
+ * apart. v4's prompt-cache and speculative figures, plus v5's `think`. */
+const COUNTER_FIELDS = ['cached', 'processed', 'prefillMs', 'draftN', 'draftAccepted', 'think'] as const;
 
 /** A session's stored counters: what it has spent, and how long it has been open. */
 export interface SessionSpend extends ProcessSpend {
@@ -131,13 +146,13 @@ function zero(): TokenSpend {
 }
 
 function zeroSession(): SessionSpend {
-  return { input: 0, output: 0, requests: 0, activeMs: 0, cached: 0, processed: 0, prefillMs: 0, draftN: 0, draftAccepted: 0 };
+  return { input: 0, output: 0, requests: 0, activeMs: 0, cached: 0, processed: 0, prefillMs: 0, draftN: 0, draftAccepted: 0, think: 0 };
 }
 
-/** `a + b` for every v4 counter. */
-function addCache(a: Pick<ProcessSpend, (typeof CACHE_FIELDS)[number]>, b: Pick<ProcessSpend, (typeof CACHE_FIELDS)[number]>) {
-  const out = {} as Pick<ProcessSpend, (typeof CACHE_FIELDS)[number]>;
-  for (const f of CACHE_FIELDS) out[f] = sane(a[f]) + sane(b[f]);
+/** `a + b` for every counter in COUNTER_FIELDS. */
+function addCache(a: Pick<ProcessSpend, (typeof COUNTER_FIELDS)[number]>, b: Pick<ProcessSpend, (typeof COUNTER_FIELDS)[number]>) {
+  const out = {} as Pick<ProcessSpend, (typeof COUNTER_FIELDS)[number]>;
+  for (const f of COUNTER_FIELDS) out[f] = sane(a[f]) + sane(b[f]);
   return out;
 }
 
@@ -176,7 +191,7 @@ function saneSessionSpend(value: unknown): SessionSpend {
     const obj = value as Record<string, unknown>;
     session.requests = sane(obj.requests);
     session.activeMs = sane(obj.activeMs);
-    for (const f of CACHE_FIELDS) session[f] = sane(obj[f]);
+    for (const f of COUNTER_FIELDS) session[f] = sane(obj[f]);
     const t = obj.lastTurn;
     if (t && typeof t === 'object') {
       const p = t as Record<string, unknown>;

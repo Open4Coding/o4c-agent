@@ -795,7 +795,12 @@ interface StreamedOpenAIChunk {
     };
     finish_reason?: string | null;
   }>;
-  usage?: { prompt_tokens: number; completion_tokens: number; prompt_tokens_details?: { cached_tokens?: number } };
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    prompt_tokens_details?: { cached_tokens?: number };
+    completion_tokens_details?: { reasoning_tokens?: number };
+  };
   /** llama-server's own timing block, sent on the final chunk alongside `usage` (not part of the
    * OpenAI API - an llama.cpp extension). `predicted_per_second` is decode throughput with prefill
    * excluded, which is what the status bar shows; `prompt_per_second` is prefill and is deliberately
@@ -897,7 +902,13 @@ export async function parseSseStream(
           onPrefillProgress?.({ total: progress.total, cached: progress.cache ?? 0, processed: progress.processed ?? 0, timeMs: progress.time_ms ?? 0 });
         }
         if (chunk.usage) {
-          usage = { ...usage, inputTokens: chunk.usage.prompt_tokens, outputTokens: chunk.usage.completion_tokens };
+          const think = chunk.usage.completion_tokens_details?.reasoning_tokens;
+          usage = {
+            ...usage,
+            inputTokens: chunk.usage.prompt_tokens,
+            outputTokens: chunk.usage.completion_tokens,
+            ...(typeof think === 'number' ? { thinkTokens: think } : {}),
+          };
         }
         if (chunk.timings || chunk.usage?.prompt_tokens_details) {
           const extra = timingsToUsage(chunk.timings, chunk.usage?.prompt_tokens_details?.cached_tokens);

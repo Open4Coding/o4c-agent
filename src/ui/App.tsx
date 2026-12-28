@@ -563,7 +563,7 @@ function StatusBar({
 /**
  * The footer's second line: what this project has cost in tokens.
  *
- *     all: 42.0M↑/3.1M↓ | t-tks: 18.6M↑/1.3M↓ | s-tks: 1.6M↑/0.3M↓/46 t/s
+ *     all: 42.0M↑/3.1M↓ | t-tks: 18.6M↑/1.3M↓ | s-tks: 1.6M↑/0.3M↓/82Kt/46 t/s
  *
  * `all` is the whole machine, `t-` this project's lifetime total, `s-` this session. Prompt and completion are shown
  * apart because they are not comparable quantities: a measured 8h run sent 18.6M prompt tokens
@@ -574,8 +574,14 @@ function StatusBar({
  * prompt goes UP to the server and the completion comes back DOWN, so the large figure carries
  * the up arrow and the small one the down arrow.
  *
+ * `82Kt` is the thinking share of this session's ↓ figure (`completion_tokens_details.
+ * reasoning_tokens`), not a fourth direction: a measured reply was 26 completion tokens of which
+ * 24 were reasoning. Shown only once the model has actually thought, so a model that does not
+ * reason - or a server that does not report it - shows nothing rather than a permanent `0t`.
+ *
  * The totals come from `UsageStore` (on disk, because a process here lasts about one turn - see
- * that file); the rate is the server's own `predicted_per_second`. Without a trusted project
+ * that file); the rate is live while a response streams and the server's own
+ * `predicted_per_second` once one has finished (see `AgentLoop.getTokensPerSecond`). Without a trusted project
  * there is no lifetime total, so the `t-` half is dropped rather than shown as a figure pooled
  * across unrelated directories.
  *
@@ -614,7 +620,11 @@ function UsageBar({
   // own spend is all of it, since nothing was ever carried in from disk.
   const spent = loop.getUsage();
   const totals = usage?.totals();
-  const session = totals?.session ?? { input: spent.inputTokens, output: spent.outputTokens };
+  const session = totals?.session ?? { input: spent.inputTokens, output: spent.outputTokens, think: spent.thinkTokens };
+  // Thinking is a SUBSET of the session's ↓ figure, not a fourth direction, so it is shown only
+  // where it can be read against that figure - and only once the model has actually thought, so a
+  // model with no reasoning (or a server that does not report it) shows nothing rather than `0t`.
+  const thinkTokens = session.think ?? 0;
   const cacheShare = totals
     ? cacheSharePercent(totals.session.cached, totals.session.processed)
     : cacheSharePercent(spent.cachedTokens, spent.processedPromptTokens);
@@ -663,6 +673,13 @@ function UsageBar({
       )}
       <Text color={theme.border}>s-tks: </Text>
       {pair(session)}
+      {thinkTokens > 0 && (
+        <Text>
+          <Text color={theme.border}>/</Text>
+          <Text color={theme.accent}>{formatTokenCount(thinkTokens)}</Text>
+          <Text color={theme.border}>t</Text>
+        </Text>
+      )}
       <Text color={theme.border}>/</Text>
       <Text color={theme.accent}>{rateText}</Text>
       <Text color={theme.border}> t/s</Text>
@@ -1875,6 +1892,7 @@ export function App({
           prefillMs: thisProcess.prefillMs,
           draftN: thisProcess.draftTokens,
           draftAccepted: thisProcess.draftAccepted,
+          think: thisProcess.thinkTokens,
         };
         const totalTokens = usage.input + usage.output;
         const visible = loop.getVisibleTokenEstimate();
@@ -2202,6 +2220,7 @@ export function App({
                 prefillMs: used.prefillMs,
                 draftN: used.draftTokens,
                 draftAccepted: used.draftAccepted,
+                think: used.thinkTokens,
                 activeMs: 0,
               },
               project: totals?.project,

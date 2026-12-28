@@ -77,7 +77,42 @@ test('usage file v4: the cache sums survive a reload; a v3 file reads them as 0'
     assert.equal(s.cached, 90);
     assert.equal(s.processed, 20);
     assert.equal(s.draftAccepted, 8);
-    assert.equal(USAGE_FILE_VERSION, 4);
+    // Pinned so the version can only move deliberately: the freeze-on-newer rule means a bump
+    // stops older builds writing the file at all, which is the point of bumping but not something
+    // to do by accident. v5 added `think`.
+    assert.equal(USAGE_FILE_VERSION, 5);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('usage file v5: thinking survives a reload; a v4 file reads it as 0', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'o4c-think-usage-'));
+  try {
+    const file = join(dir, 'usage.json');
+    // A v4 file: every counter it knew about, and no `think` - the shape an older build leaves.
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 4,
+        project: { input: 5, output: 1 },
+        sessions: { s1: { input: 5, output: 1, requests: 1, activeMs: 10, cached: 1, processed: 1, prefillMs: 1, draftN: 0, draftAccepted: 0 } },
+      }),
+    );
+    const spend = { input: 100, output: 40, requests: 2, cached: 0, processed: 0, prefillMs: 0, draftN: 0, draftAccepted: 0, think: 24 };
+    const first = new UsageStore(file, () => spend);
+    first.load('s1');
+    // The v4 file contributes 0 thinking rather than NaN, and this process's 24 is counted.
+    assert.equal(first.totals().session.think, 24, 'a v4 baseline reads as 0, plus this process');
+    first.flush();
+
+    const second = new UsageStore(file, () => ({ ...spend, think: 6 }));
+    second.load('s1');
+    const s = second.totals().session;
+    assert.equal(s.think, 30, 'thinking accumulates across the per-turn reload');
+    // Thinking is a subset of output, so it must never have been folded into it: the stored file's
+    // own 1, plus 40 from each of the two processes.
+    assert.equal(s.output, 81, 'output counts completions only, not completions plus thinking');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

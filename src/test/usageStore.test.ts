@@ -26,7 +26,7 @@ type Spend = TokenSpend & { requests?: number };
 function storeWith(file: string, spend: Spend, clock = { ms: 0 }): UsageStore {
   return new UsageStore(
     file,
-    () => ({ input: spend.input, output: spend.output, requests: spend.requests ?? 0, cached: 0, processed: 0, prefillMs: 0, draftN: 0, draftAccepted: 0 }),
+    () => ({ input: spend.input, output: spend.output, requests: spend.requests ?? 0, cached: 0, processed: 0, prefillMs: 0, draftN: 0, draftAccepted: 0, think: 0 }),
     () => clock.ms,
   );
 }
@@ -37,7 +37,7 @@ function spentOnly(input: number, output: number): SessionSpend {
 }
 
 /** The v4 prompt-cache counters at zero - these tests are about tokens and time, not the cache. */
-const NO_CACHE = { cached: 0, processed: 0, prefillMs: 0, draftN: 0, draftAccepted: 0 };
+const NO_CACHE = { cached: 0, processed: 0, prefillMs: 0, draftN: 0, draftAccepted: 0, think: 0 };
 
 async function read(file: string): Promise<{ version: number; project: TokenSpend; sessions: Record<string, SessionSpend> }> {
   return JSON.parse(await readFile(file, 'utf-8'));
@@ -113,7 +113,7 @@ test('a reloaded session picks its own subtotal back up', async () => {
 test("the last turn's prefill/think/answer split survives the reload, until a newer turn replaces it", async () => {
   const file = await tempFile();
   const phases = { prefillMs: 4_200, thinkMs: 38_000, answerMs: 6_100 };
-  const spend = () => ({ input: 10, output: 5, requests: 1, cached: 0, processed: 0, prefillMs: 0, draftN: 0, draftAccepted: 0 });
+  const spend = () => ({ input: 10, output: 5, requests: 1, cached: 0, processed: 0, prefillMs: 0, draftN: 0, draftAccepted: 0, think: 0 });
   const a = new UsageStore(file, () => ({ ...spend(), lastTurn: phases }), () => 0);
   a.load(undefined);
   a.setSessionId('abc123');

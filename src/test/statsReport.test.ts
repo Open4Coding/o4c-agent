@@ -39,7 +39,7 @@ test('formatDuration picks the two largest units', () => {
 });
 
 test('formatStats shows session, project, machine and tasks, and says when the project is not counted', () => {
-  const session = { input: 1000, output: 200, requests: 4, activeMs: 100_000, cached: 750, processed: 250, prefillMs: 0, draftN: 0, draftAccepted: 0 };
+  const session = { input: 1000, output: 200, requests: 4, activeMs: 100_000, cached: 750, processed: 250, prefillMs: 0, draftN: 0, draftAccepted: 0, think: 0 };
   const lines = formatStats({ session, project: { input: 5000, output: 900 }, machine: { input: 9000, output: 1500 }, turns: 3, toolCalls: 7, tasks: { total: 5, done: 4, worked: 2 } }).join('\n');
   assert.match(lines, /Session: {2}1,000 prompt \/ 200 generated/);
   assert.match(lines, /4 requests, 3 of your messages, 7 tool calls/);

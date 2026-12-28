@@ -249,12 +249,26 @@ export interface CumulativeUsage {
   prefillMs: number;
   draftTokens: number;
   draftAccepted: number;
+  /** Tokens spent thinking, summed over the requests that reported them. A subset of
+   * `outputTokens`, so it must never be added to it - the footer shows it beside, not on top. */
+  thinkTokens: number;
   /** The most recent response's usage, for `/context`'s "last request" line. */
   last?: Usage;
 }
 
+/**
+ * Time constant of the live decode-rate average (`noteStreamedToken`). Long enough to ride over
+ * speculative-decoding bursts and the 1.5 s repaint interval, short enough that a model genuinely
+ * slowing down shows within a couple of seconds.
+ */
+const LIVE_RATE_TAU_MS = 2000;
+
+/** No token for this long means nothing is streaming, so the last completed response's exact
+ * figure is shown instead of an average of a stream that has stopped. */
+const LIVE_RATE_IDLE_MS = 2000;
+
 export function emptyUsage(): CumulativeUsage {
-  return { inputTokens: 0, outputTokens: 0, requestCount: 0, cachedTokens: 0, processedPromptTokens: 0, prefillMs: 0, draftTokens: 0, draftAccepted: 0 };
+  return { inputTokens: 0, outputTokens: 0, requestCount: 0, cachedTokens: 0, processedPromptTokens: 0, prefillMs: 0, draftTokens: 0, draftAccepted: 0, thinkTokens: 0 };
 }
 
 /** Adds one response's usage into the running totals. */
@@ -268,6 +282,7 @@ export function addUsage(total: CumulativeUsage, usage: Usage | undefined): void
   total.prefillMs += usage.prefillMs ?? 0;
   total.draftTokens += usage.draftTokens ?? 0;
   total.draftAccepted += usage.draftAccepted ?? 0;
+  total.thinkTokens += usage.thinkTokens ?? 0;
   total.last = usage;
 }
 
@@ -413,6 +428,12 @@ export class AgentLoop {
   private requestPhases: RequestPhases | undefined;
   /** Nesting of `run()`: a sub-agent's run on this loop is part of the outer turn, not a new one. */
   private runDepth = 0;
+  /** Live decode rate while a response streams: an exponentially decayed token count over the
+   * same decay of elapsed time, and when the last token arrived - see `noteStreamedToken()`.
+   * Reset at the end of a response, so the server's exact figure wins. */
+  private decayedTokens = 0;
+  private decayedMs = 0;
+  private lastTokenAt: number | undefined;
   /** Last reported decode rate, for the status bar - see `getTokensPerSecond()`. */
   private lastTokensPerSecond: number | undefined;
   /**
@@ -691,13 +712,52 @@ export class AgentLoop {
   }
 
   /**
-   * Decode throughput of the most recent response that reported one, in tokens/second, or
-   * `undefined` before any has. For the local provider this is llama-server's own
-   * `timings.predicted_per_second` - generation only, prefill excluded - rather than anything
-   * measured here. Display-only: nothing in the loop reads it.
+   * Decode throughput in tokens/second: the live rate while a response is streaming, otherwise the
+   * last completed response's own figure (llama-server's `timings.predicted_per_second` - decode
+   * only, prefill excluded). `undefined` before anything has been generated.
+   *
+   * Two sources because they answer at different times. The server's figure is exact but only
+   * arrives on the final chunk, so for the whole of a turn - the part worth watching - there is
+   * nothing to show but the previous turn's. That is what made the footer sit at a flat `0`.
+   * Between turns the completed figure is kept rather than decaying to zero: nothing is being
+   * generated, and `0 t/s` reads as stalled rather than idle.
+   *
+   * Display-only: nothing in the loop reads it.
    */
-  getTokensPerSecond(): number | undefined {
+  getTokensPerSecond(now = Date.now()): number | undefined {
+    const live = this.lastTokenAt !== undefined && now - this.lastTokenAt <= LIVE_RATE_IDLE_MS;
+    if (live && this.decayedMs > 0) return (this.decayedTokens / this.decayedMs) * 1000;
     return this.lastTokensPerSecond;
+  }
+
+  /**
+   * Folds one streamed delta into the live rate, as an exponential moving average over
+   * `LIVE_RATE_TAU_MS`.
+   *
+   * Decayed tokens divided by decayed time, rather than an average of the per-token rates
+   * (`1000 / gap`). Averaging those is a harmonic-mean error that bursts expose badly: a burst of
+   * four 5 ms gaps contributes four samples of 200 t/s and the 185 ms pause after it only one of
+   * 5 t/s, so the average reports several times the real throughput. Measured on the first
+   * attempt here: a stream whose true rate was 20 t/s read 86. Counting tokens over time is
+   * unbiased by construction, because that is the definition of the figure.
+   *
+   * Averaged rather than a "tokens in the last second" window because the screen repaints at most
+   * every DELTA_FLUSH_MS (1.5 s), so a one-second window would be sampled less often than it
+   * measures, and speculative decoding (llama.cpp MTP) delivers tokens in bursts, so a short
+   * window reads either a burst or the gap after it and swings between the two.
+   *
+   * One delta is counted as one token. True for ordinary streaming; a provider that batches would
+   * read low until the response completes and the server's exact figure replaces this.
+   */
+  private noteStreamedToken(now = Date.now()): void {
+    const previous = this.lastTokenAt;
+    this.lastTokenAt = now;
+    if (previous === undefined) return; // The first token times nothing; it starts the clock.
+    const gap = now - previous;
+    if (gap < 0) return; // A clock that went backwards measures nothing useful.
+    const decay = Math.exp(-gap / LIVE_RATE_TAU_MS);
+    this.decayedTokens = this.decayedTokens * decay + 1;
+    this.decayedMs = this.decayedMs * decay + gap;
   }
 
   /** The current turn's prefill/think/answer time, including the request still running, or the last
@@ -1913,6 +1973,7 @@ export class AgentLoop {
         thinkLevel: options.thinkLevel,
         onToken: (delta, kind) => {
           streamed = true;
+          this.noteStreamedToken();
           thinkFilter.feed(delta, kind);
         },
         onToolProgress: (toolName, chars) => {
@@ -1962,6 +2023,11 @@ export class AgentLoop {
           if (response.usage.tokensPerSecond !== undefined) {
             this.lastTokensPerSecond = response.usage.tokensPerSecond;
           }
+          // The response is over, so the live estimate has nothing left to measure: drop it and
+          // let the server's exact figure stand until the next response starts streaming.
+          this.decayedTokens = 0;
+          this.decayedMs = 0;
+          this.lastTokenAt = undefined;
         }
       } catch (err) {
         // Checked on the caller's own signal, not the error's name/type - a provider may wrap

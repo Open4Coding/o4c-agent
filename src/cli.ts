@@ -1377,6 +1377,7 @@ program
               prefillMs: used.prefillMs,
               draftN: used.draftTokens,
               draftAccepted: used.draftAccepted,
+              think: used.thinkTokens,
               lastTurn: loop.getTurnPhases(),
             };
           }, Date.now, globalUsageFile())
