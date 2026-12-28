@@ -7,6 +7,8 @@
  * startup - the session's tool set and the profile - never by mode.
  */
 
+import { DEFAULT_AI_NAME } from '../session/aiName.js';
+
 export type PromptProfile = 'default' | 'qwen' | 'small';
 export const PROMPT_PROFILES: readonly PromptProfile[] = ['default', 'qwen', 'small'];
 export const PROMPT_PROFILE_CONFIG_KEY = 'promptProfile';
@@ -33,6 +35,12 @@ export interface PromptInput {
   projectContext?: string;
   /** G2: the skills listing (one line per skill), fixed for the session. */
   skills?: string;
+  /**
+   * The name from `/set-AIName`; unset means `DEFAULT_AI_NAME`, which is what the splash shows.
+   * Fixed at startup like the tool set, so it does not break the byte-identical rule above - a
+   * rename restarts the process, which is how every other config change already takes effect.
+   */
+  aiName?: string;
 }
 
 export interface PromptSection {
@@ -40,7 +48,17 @@ export interface PromptSection {
   text: string;
 }
 
-const IDENTITY = `You are o4c, a coding agent working in the user's project through tools. You read and change files and run commands to do what the user asks, then report what you did.`;
+/**
+ * The agent's own name, as it introduces itself. Follows `/set-AIName`, the same value the startup
+ * screen shows, so the two can never disagree - before this the screen said one name and the model
+ * said "o4c", because the name reached the splash and nothing else.
+ *
+ * Only the name is configurable. The `O4C` word-mark, the `[o4c]` markers on harness messages and
+ * the product name elsewhere are not: those are the tool, not the assistant wearing a name.
+ */
+function identity(aiName?: string): string {
+  return `You are ${aiName?.trim() || DEFAULT_AI_NAME}, a coding agent working in the user's project through tools. You read and change files and run commands to do what the user asks, then report what you did.`;
+}
 
 const RULES = `# Rules
 - Read a file before you change it, and match its existing style, naming and structure.
@@ -112,7 +130,7 @@ const SMALL_RULES = `# Rules
 
 export function promptSections(input: PromptInput): PromptSection[] {
   const tools = new Set(input.tools);
-  const sections: PromptSection[] = [{ name: 'identity', text: IDENTITY }];
+  const sections: PromptSection[] = [{ name: 'identity', text: identity(input.aiName) }];
   if (input.profile === 'small') {
     sections.push({ name: 'rules', text: SMALL_RULES });
   } else {

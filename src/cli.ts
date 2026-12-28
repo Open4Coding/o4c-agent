@@ -1024,6 +1024,7 @@ program
       skills: skillListing(skills),
       environment: [cwdLine, shellPromptLine(currentShell())],
       projectContext,
+      aiName: aiNameIn(resolvedConfig[AI_NAME_KEY]),
     });
     // F1: retry with backoff (429/5xx/timeouts), then the configured fallbackChain, if any.
     {
