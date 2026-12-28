@@ -12,6 +12,7 @@ import {
   LIST_CHROME_WIDTH,
   MARKER_WIDTH,
   MAX_NAME_COLUMN,
+  MIN_DESCRIPTION_WIDTH,
   NAME_GAP,
   alignRow,
   descriptionColumn,
@@ -44,14 +45,22 @@ function wrappedLines(row: Row, column: number): number {
   ).length;
 }
 
-/** Every row of one list fits the budget, measured at that list's own description column. */
-function checkList(label: string, rows: readonly Row[]): void {
-  const column = descriptionColumn(rows.map((r) => r.name));
+/**
+ * Every row of one list fits the budget, at the column the list would really use at this width -
+ * so the check follows the column in and out as `MIN_DESCRIPTION_WIDTH` moves it.
+ */
+function checkList(label: string, rows: readonly Row[], cols: number = REFERENCE_COLS): void {
+  const inner = cols - LIST_CHROME_WIDTH;
+  const column = descriptionColumn(rows.map((r) => r.name), MAX_NAME_COLUMN, inner - MARKER_WIDTH);
   for (const row of rows) {
-    const lines = wrappedLines(row, column);
+    const lines = wrapRow(
+      alignRow(row.name, row.description, column),
+      inner - MARKER_WIDTH,
+      Math.max(1, inner - (MARKER_WIDTH + column)),
+    ).length;
     assert.ok(
       lines <= MAX_LINES,
-      `${label}: "${row.name}" wraps to ${lines} lines at column ${column} - shorten its description`,
+      `${label}: "${row.name}" wraps to ${lines} lines at ${cols} columns (description column ${column})`,
     );
   }
 }
@@ -61,7 +70,7 @@ function checkList(label: string, rows: readonly Row[]): void {
  * cell. A name that overhangs the column keeps a single space, the one allowed exception.
  */
 function checkAligned(label: string, rows: readonly Row[]): void {
-  const column = descriptionColumn(rows.map((r) => r.name));
+  const column = descriptionColumn(rows.map((r) => r.name), MAX_NAME_COLUMN, REFERENCE_COLS - LIST_CHROME_WIDTH - MARKER_WIDTH);
   for (const row of rows) {
     if (row.description === '') continue;
     const line = alignRow(row.name, row.description, column);
@@ -106,6 +115,31 @@ test('every session view row stays within 3 lines at 100 columns', () => {
 
 test('every /set-think row stays within 3 lines at 100 columns', () => {
   checkList('/set-think', thinkRows);
+});
+
+// 100 columns is the floor the budget is written against, here and in CLAUDE.md. Below it the
+// longest descriptions have never fitted in three lines - `/endpoint-add` takes four at 80 columns
+// under the old flat layout too - so the sliding column is measured from 100 up, where the promise
+// actually holds.
+test('the budget holds at every terminal width from 100 columns up', () => {
+  for (const cols of [100, 120, 160]) {
+    checkList('slash command', commandRows, cols);
+    checkList('/mode', modeRows, cols);
+    checkList('session view', viewRows, cols);
+    checkList('/set-think', thinkRows, cols);
+  }
+});
+
+test('the column slides out on a wide terminal and pulls back in on a narrow one', () => {
+  const names = ['/a-fairly-long-command-name', '/b'];
+  const unconstrained = descriptionColumn(names);
+  assert.equal(unconstrained, Math.min(27, MAX_NAME_COLUMN) + NAME_GAP);
+  // Roomy: the names get the column they asked for.
+  assert.equal(descriptionColumn(names, MAX_NAME_COLUMN, 160), unconstrained);
+  // Tight: the description keeps MIN_DESCRIPTION_WIDTH and the column gives way.
+  assert.equal(descriptionColumn(names, MAX_NAME_COLUMN, 80), 80 - MIN_DESCRIPTION_WIDTH);
+  // Hopeless: never negative, and never past the gap.
+  assert.equal(descriptionColumn(names, MAX_NAME_COLUMN, 10), NAME_GAP);
 });
 
 test('every list lines its descriptions up in one column', () => {

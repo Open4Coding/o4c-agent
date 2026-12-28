@@ -24,21 +24,44 @@ export const NAME_GAP = 2;
  * all 103 descriptions. A name at or past the cap overhangs its own row instead, so it costs that
  * row alone rather than all the others.
  *
- * 20 is chosen from the real command set: only 9 of 103 names reach past it, while a wider column
- * pushed the longest description (`/endpoint-add`) to a fourth line and broke the 3-line budget
- * that src/test/pickerRows.test.ts enforces.
+ * On a roomy terminal the column sits out here, which is what makes a menu scan as two distinct
+ * columns rather than a name with a trailing sentence. On a narrow one `MIN_DESCRIPTION_WIDTH`
+ * pulls it back in.
  */
-export const MAX_NAME_COLUMN = 20;
+export const MAX_NAME_COLUMN = 40;
+
+/**
+ * Cells the description keeps, whatever the names want. The name column is only allowed to slide
+ * right while this much room is left for the text beside it; past that the column comes back in,
+ * because a wide gutter is worth nothing if the description shreds into five lines.
+ *
+ * 72 comes from the real command set: the longest description (`/endpoint-add`, 211 characters)
+ * needs about this much to stay inside the 3-line budget src/test/pickerRows.test.ts enforces. The
+ * effect is that an 80-100 column terminal keeps today's tight column, while a 120+ column one -
+ * where the room genuinely exists - gets the full `MAX_NAME_COLUMN` gutter.
+ */
+export const MIN_DESCRIPTION_WIDTH = 72;
 
 /**
  * Where the description column sits for a list of these names: the widest of them (capped at
  * `MAX_NAME_COLUMN`) plus `NAME_GAP`. Measured over every item, not just the visible window, so the
  * column does not shift as the list scrolls.
+ *
+ * `available` is the cells a first line has for text (the list's inner width less the marker). Pass
+ * it and the column is pulled back in whenever sliding out would leave the description less than
+ * `MIN_DESCRIPTION_WIDTH`, so a narrow terminal keeps a tight gutter and a wide one gets the full
+ * one. Omit it for the unconstrained column, which is what the budget tests measure.
  */
-export function descriptionColumn(names: Iterable<string>, limit: number = MAX_NAME_COLUMN): number {
+export function descriptionColumn(
+  names: Iterable<string>,
+  limit: number = MAX_NAME_COLUMN,
+  available?: number,
+): number {
   let widest = 0;
   for (const name of names) widest = Math.max(widest, stringWidth(name));
-  return Math.min(widest, limit) + NAME_GAP;
+  const column = Math.min(widest, limit) + NAME_GAP;
+  if (available === undefined) return column;
+  return Math.min(column, Math.max(NAME_GAP, available - MIN_DESCRIPTION_WIDTH));
 }
 
 /**
@@ -235,7 +258,13 @@ export function SelectList<T>({
 
   const inner = Math.max(MARKER_WIDTH + 1, columns - LIST_CHROME_WIDTH);
   // Over every item, not just the visible window, so the column stays put while the list scrolls.
-  const descCol = rowParts ? descriptionColumn(items.map((item) => rowParts(item).name)) : 0;
+  const descCol = rowParts
+    ? descriptionColumn(
+        items.map((item) => rowParts(item).name),
+        MAX_NAME_COLUMN,
+        inner - MARKER_WIDTH,
+      )
+    : 0;
   // An aligned row's wrapped lines hang under its description rather than at the flat indent a
   // single-string row uses, so the description reads as one block in the second column.
   const hangIndent = rowParts ? MARKER_WIDTH + descCol : CONTINUATION_INDENT;
