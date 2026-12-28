@@ -300,11 +300,11 @@ test('sessionsDirFor and logsDirFor fall back to the global dirs when untrusted'
 });
 
 test('isHomeDir: the home folder however it is spelled - case ignored on Windows and macOS, not on Linux', () => {
-  assert.equal(isHomeDir('C:\\Users\\David', 'C:\\Users\\David', 'win32'), true);
-  assert.equal(isHomeDir('c:\\users\\david\\', 'C:\\Users\\David', 'win32'), true);
-  assert.equal(isHomeDir('C:\\Users\\David\\code', 'C:\\Users\\David', 'win32'), false);
-  assert.equal(isHomeDir('/home/david', '/home/david', 'linux'), true);
-  assert.equal(isHomeDir('/home/David', '/home/david', 'linux'), false);
+  assert.equal(isHomeDir('C:\\Users\\Alex', 'C:\\Users\\Alex', 'win32'), true);
+  assert.equal(isHomeDir('c:\\users\\alex\\', 'C:\\Users\\Alex', 'win32'), true);
+  assert.equal(isHomeDir('C:\\Users\\Alex\\code', 'C:\\Users\\Alex', 'win32'), false);
+  assert.equal(isHomeDir('/home/alex', '/home/alex', 'linux'), true);
+  assert.equal(isHomeDir('/home/Alex', '/home/alex', 'linux'), false);
 });
 
 test('chooseWorkDir: says why, refuses home again, takes ~/ paths, offers to create a missing folder, Enter quits', async () => {

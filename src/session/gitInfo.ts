@@ -33,7 +33,7 @@ const MAX_PARENTS = 64;
 
 /** Resolves the directory holding `HEAD`, following a `.git` file for worktrees and submodules.
  * `undefined` when `start` is not inside a repository at all - which is a normal answer, not an
- * error: the meta workspace (`D:\AngelCode`) is not a repo, and neither are the scratch dirs. */
+ * error: the meta workspace (`D:\Workspace`) is not a repo, and neither are the scratch dirs. */
 async function findGitDir(start: string): Promise<string | undefined> {
   let dir = start;
   for (let i = 0; i < MAX_PARENTS; i++) {

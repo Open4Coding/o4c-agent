@@ -55,7 +55,7 @@ test('a worktree stores .git as a file pointing elsewhere, and is still resolved
 });
 
 test('not a repository is a normal answer, not an error', async () => {
-  // D:\AngelCode itself is not a repo - this is the everyday case, not an edge one.
+  // D:\Workspace itself is not a repo - this is the everyday case, not an edge one.
   const root = await tempDir();
   assert.equal(await readGitBranch(root), undefined);
   assert.equal(await readGitBranch(undefined), undefined);
@@ -110,7 +110,7 @@ test('the label names the volume the project is on', () => {
   assert.equal(projectLabel(root, join(root, 'src', 'agent'), 'D:'), 'D:/\u2026/o4c-agent/src/agent');
   assert.equal(projectLabel(root, root, 'D:'), 'D:/\u2026/o4c-agent');
   // A POSIX mount point reads the same way, and the root does not double its separator.
-  const posixRoot = join('/', 'home', 'david', 'o4c-agent');
+  const posixRoot = join('/', 'home', 'alex', 'o4c-agent');
   assert.equal(projectLabel(posixRoot, posixRoot, '/'), '/\u2026/o4c-agent');
   const mounted = join('/', 'mnt', 'work', 'repos', 'o4c-agent');
   assert.equal(projectLabel(mounted, mounted, '/mnt/work'), '/mnt/work/\u2026/o4c-agent');

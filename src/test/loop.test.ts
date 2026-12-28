@@ -978,7 +978,7 @@ test('addNotice keeps a UI note in history without sending it to the model or co
 });
 
 // The real failure of 2026-10-06, as a loop-level regression test: `run_shell` returned 11,370,857
-// chars from one `dir /s /b D:\AngelCode`, roughly 15x a 229,376-token window, in a single
+// chars from one `dir /s /b D:\Workspace`, roughly 15x a 229,376-token window, in a single
 // toolcallresponse. Every compaction/hard-stop guard sits downstream of that append and could only
 // refuse to continue, so the session was dead on the second tool call. See tools/toolOutput.ts.
 test('a tool result bigger than the window is bounded before it reaches history, the wire or the event stream', async () => {
@@ -987,7 +987,7 @@ test('a tool result bigger than the window is bounded before it reaches history,
   const { join } = await import('node:path');
   const dir = await mkdtemp(join(tmpdir(), 'o4c-bound-'));
 
-  const huge = 'D:/AngelCode/research/file.py\n'.repeat(350_000); // ~10.5 MB
+  const huge = 'D:/Workspace/research/file.py\n'.repeat(350_000); // ~10.5 MB
   const tool = makeFakeTool('run_shell', huge);
   const provider = new FakeProvider([
     {
@@ -1105,7 +1105,7 @@ test('a megabyte-paste user message is bounded before it reaches the context', a
   const { join } = await import('node:path');
   const dir = await mkdtemp(join(tmpdir(), 'o4c-userinput-'));
 
-  const rules = 'RULES: only write to C:/tmp.tmp. D:/AngelCode is read-only.\n';
+  const rules = 'RULES: only write to C:/tmp.tmp. D:/Workspace is read-only.\n';
   const ending = '\nEND OF SPEC: begin with section 1a.';
   const paste = rules + 'spec line that goes on and on\n'.repeat(60_000) + ending; // ~1.8 MB
 

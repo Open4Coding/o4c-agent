@@ -5,7 +5,7 @@ import { join } from 'node:path';
  * The `.o4c/plans/` directory: front-end checklist item 10, the browsing half.
  *
  * A plan is a *set* of files sharing one number and name, not a single file - the convention this
- * project already dogfoods in `D:\AngelCode\docs\plans\`:
+ * project already dogfoods in `D:\Workspace\docs\plans\`:
  *
  *   0001.FrontEndIDEChanges.plan.md            the plan itself
  *   0001.FrontEndIDEChanges.checklist.md       the flat, checkable execution list derived from it

@@ -178,7 +178,7 @@ test('secure mode allows a LAN server, and its reach still reads "remote"', asyn
   // mode that refused it would be switched off rather than obeyed. The two questions stay separate
   // on purpose: `reach` still says 'remote', which is what the confirmation dialog needs in order
   // to warn that the call leaves this machine.
-  const servers = configure({ lan: { transport: 'http', url: 'http://192.168.0.128:8080/mcp' } });
+  const servers = configure({ lan: { transport: 'http', url: 'http://192.168.1.20:8080/mcp' } });
   const attempted: string[] = [];
   const host = await McpHost.start(servers, {
     secureMode: true,

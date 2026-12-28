@@ -19,7 +19,7 @@ test('editors, pagers, monitors, bare REPLs and interactive git/ssh are refused'
     ['git add -p', /git add <path>/],
     ['git commit', /-m/],
     ['npm test && git commit', /-m/],
-    ['ssh dual3090', /ssh host "command"/],
+    ['ssh gpubox', /ssh host "command"/],
   ];
   for (const [cmd, why] of refused) assert.match(interactiveReason(cmd) ?? 'ALLOWED', why, cmd);
 });
@@ -34,7 +34,7 @@ test('ordinary commands are allowed', () => {
     'git commit -am "x"',
     'git add src/a.js',
     'git rebase main',
-    'ssh dual3090 "docker ps"',
+    'ssh gpubox "docker ps"',
     'more --help > out.txt',
     'cat a | grep b',
     'npm run build && node dist/cli.js',

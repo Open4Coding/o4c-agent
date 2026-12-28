@@ -35,16 +35,16 @@ test('a hostname that only looks loopback is public, not loopback', () => {
 });
 
 test('RFC1918 and link-local addresses are private', () => {
-  for (const host of ['10.0.0.1', '10.255.255.255', '172.16.0.1', '172.31.255.254', '192.168.0.128', '169.254.1.1']) {
+  for (const host of ['10.0.0.1', '10.255.255.255', '172.16.0.1', '172.31.255.254', '192.168.1.20', '169.254.1.1']) {
     assert.equal(egressClassOf(host), 'private', host);
   }
 });
 
-test('192.168.0.128 - this project\'s own model server - is permitted in secure mode', () => {
+test('192.168.1.20 - this project\'s own model server - is permitted in secure mode', () => {
   // The case that decided the three-class design: classifying the LAN model server as egress
   // would make secure mode refuse PATH_FORWARD §10's entire reference setup.
-  assert.equal(egressClassOf('192.168.0.128'), 'private');
-  assert.equal(allowedInSecureMode(egressClassOf('192.168.0.128')), true);
+  assert.equal(egressClassOf('192.168.1.20'), 'private');
+  assert.equal(allowedInSecureMode(egressClassOf('192.168.1.20')), true);
 });
 
 test('the edges of 172.16/12 are not over-claimed', () => {
@@ -85,7 +85,7 @@ test('public addresses are public', () => {
 
 test('egressClassOfUrl reads the host out of a url, and an unparseable one is public', () => {
   assert.equal(egressClassOfUrl('http://127.0.0.1:8080'), 'loopback');
-  assert.equal(egressClassOfUrl('http://192.168.0.128:8080/v1'), 'private');
+  assert.equal(egressClassOfUrl('http://192.168.1.20:8080/v1'), 'private');
   assert.equal(egressClassOfUrl('https://api.example.com'), 'public');
   assert.equal(egressClassOfUrl('not a url'), 'public');
   assert.equal(egressClassOfUrl(''), 'public');
@@ -143,7 +143,7 @@ test('a cloud provider is refused by name, whatever its base url says', () => {
 
 test('a local provider on loopback or the LAN is allowed', () => {
   assert.equal(secureModeProviderRefusal('local', 'http://127.0.0.1:8080'), undefined);
-  assert.equal(secureModeProviderRefusal('local', 'http://192.168.0.128:8080'), undefined);
+  assert.equal(secureModeProviderRefusal('local', 'http://192.168.1.20:8080'), undefined);
   assert.equal(secureModeProviderRefusal('local', undefined), undefined);
 });
 

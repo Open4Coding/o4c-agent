@@ -41,7 +41,7 @@ test('reach is about egress, not transport - a loopback application is as local 
   ]) {
     assert.equal(reachOf(only({ app: { transport: 'http', url } })), 'local', url);
   }
-  for (const url of ['https://search.example.com/mcp', 'http://192.168.0.128:8080/mcp', 'http://10.0.0.11/mcp']) {
+  for (const url of ['https://search.example.com/mcp', 'http://192.168.1.20:8080/mcp', 'http://10.0.0.11/mcp']) {
     assert.equal(reachOf(only({ app: { transport: 'http', url } })), 'remote', url);
   }
 });

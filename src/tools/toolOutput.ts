@@ -3,7 +3,7 @@ import { estimateTextTokens } from '../agent/contextEntry.js';
 
 /**
  * A single tool result's own size budget - the one thing that was never bounded anywhere, and the
- * direct cause of two dead runs on 2026-10-06: the model asked for `dir /s /b D:\AngelCode` (a
+ * direct cause of two dead runs on 2026-10-06: the model asked for `dir /s /b D:\Workspace` (a
  * 24-character call) and `run_shell` handed back 11,370,857 chars - about 2.8M tokens, roughly 15x
  * a 229,376-token window - in one `toolcallresponse`, on the second tool call of the session.
  *

@@ -56,7 +56,7 @@ test('one char over the budget truncates, and the result still fits the budget',
 });
 
 test('an oversized result keeps both the head and the tail, and reports the real size', () => {
-  const body = Array.from({ length: 200_000 }, (_, i) => `D:/AngelCode/file-${i}.txt`).join('\n');
+  const body = Array.from({ length: 200_000 }, (_, i) => `D:/Workspace/file-${i}.txt`).join('\n');
   const text = `FIRST-LINE-MARKER\n${body}\nLAST-LINE-MARKER`;
   const spillPath = join('C:', 'proj', '.o4c', 'tool-output', 'spill.txt');
   const result = truncateToolOutput(text, 40_000, spillPath);
@@ -77,7 +77,7 @@ test('the real 11MB dir-listing shape is bounded to the 229K budget', () => {
   // The exact failure from 2026-10-06: one `dir /s /b` tool result of 11,370,857 chars, about 15x a
   // 229,376-token window, on the second tool call of the session.
   const sep = String.fromCharCode(92);
-  const line = `D:${sep}AngelCode${sep}research${sep}agentic-frameworks${sep}x.py\n`;
+  const line = `D:${sep}Workspace${sep}research${sep}agentic-frameworks${sep}x.py\n`;
   const text = `Command failed: stdout maxBuffer length exceeded\n${line.repeat(250_000)}`;
   assert.ok(text.length > 11_000_000, `fixture is realistically huge, got ${text.length}`);
 
@@ -159,7 +159,7 @@ test('a user message within budget is returned byte-identical, with no marker', 
 });
 
 test('an oversized user message keeps the head, where the instructions live', () => {
-  const head = 'RULES: only write to C:\\tmp.tmp, never touch D:\\AngelCode\n';
+  const head = 'RULES: only write to C:\\tmp.tmp, never touch D:\\Workspace\n';
   const tail = '\nENDS HERE: report when done';
   const msg = head + 'filler line\n'.repeat(200_000) + tail;
   const maxChars = maxUserInputChars(57_344);

@@ -43,7 +43,7 @@ const { grade, rate, formatRate, pct } = await import(g('grading.js'));
 const SECOND_REPO =
   process.argv[2] ??
   process.env.O4C_GRADE_SECOND_REPO ??
-  'D:/AngelCode/research/code-graph/repomix';
+  'D:/Workspace/research/code-graph/repomix';
 
 const REPOS = [{ name: 'o4c-agent', root: O4C, tsconfig: 'tsconfig.test.json' }];
 if (existsSync(join(SECOND_REPO, 'tsconfig.json'))) {

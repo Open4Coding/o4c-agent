@@ -19,7 +19,7 @@
  * `reachOf` (`src/mcp/serverConfig.ts`) answers "does this leave the machine", which is the right
  * question for the confirmation dialog. Secure mode is asking a different one: "does this leave the
  * **site**". Those come apart for exactly the deployment this project is built around - a
- * LAN-attached model server (the dual-3090 box at `192.168.0.128`, which is what every local-model
+ * LAN-attached model server (the LAN GPU box at `192.168.1.20`, which is what every local-model
  * benchmark in `PATH_FORWARD.md` §10 runs against). Classifying that as egress would make secure
  * mode refuse this project's own reference architecture, and anyone hitting that would turn the
  * mode off, which is worse than a mode with an honest boundary.
@@ -42,7 +42,7 @@ function ipv4Octets(host: string): number[] | undefined {
  * would mean resolving DNS, and this runs while parsing config - before a trust decision, on
  * attacker-controllable text, on a path that must not do network I/O. The practical consequence
  * is worth stating plainly because a user will hit it: **in secure mode, give a LAN host as its
- * IP address** (`http://192.168.0.128:8080`), not as a bare name.
+ * IP address** (`http://192.168.1.20:8080`), not as a bare name.
  */
 export function egressClassOf(hostname: string): EgressClass {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');

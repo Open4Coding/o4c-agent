@@ -14,7 +14,7 @@ export function setShellTimeoutDefault(ms: unknown): void {
 
 /**
  * How much output this tool will buffer at all. Was 10 MB, and that number is exactly what killed
- * two real runs on 2026-10-06: `dir /s /b D:\AngelCode` filled the whole 10 MB buffer, `exec`
+ * two real runs on 2026-10-06: `dir /s /b D:\Workspace` filled the whole 10 MB buffer, `exec`
  * rejected with "stdout maxBuffer length exceeded", and the catch path below then returned the full
  * 10 MB anyway - 11,370,857 chars, about 15x a 229,376-token window, in one tool result.
  *

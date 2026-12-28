@@ -153,7 +153,7 @@ export function findProjectRootSync(cwd: string): string | undefined {
 
 /**
  * True when `dir` is the user's home folder (`~`, `C:\Users\<name>`). Compared without case on
- * Windows and macOS, whose file systems ignore it - `c:\users\david` is the same folder there.
+ * Windows and macOS, whose file systems ignore it - `c:\users\alex` is the same folder there.
  */
 export function isHomeDir(dir: string, home: string = homedir(), platform: NodeJS.Platform = process.platform): boolean {
   const norm = (p: string) => {

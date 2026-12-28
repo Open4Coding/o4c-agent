@@ -21,11 +21,11 @@ test('baseUrl is included when given (local provider)', () => {
     location: '/tmp/project',
     provider: 'local',
     model: 'qwen3.8-27b',
-    baseUrl: 'http://192.168.0.128:8080',
+    baseUrl: 'http://192.168.1.20:8080',
     modeLabel: 'Auto',
   });
 
-  assert.match(text, /local · qwen3\.8-27b · http:\/\/192\.168\.0\.128:8080/);
+  assert.match(text, /local · qwen3\.8-27b · http:\/\/192\.168\.1\.20:8080/);
 });
 
 test('baseUrl is omitted entirely when not given (anthropic)', () => {
