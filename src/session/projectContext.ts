@@ -1,4 +1,4 @@
-import { readFile, mkdir, stat } from 'node:fs/promises';
+import { readFile, mkdir, stat, writeFile } from 'node:fs/promises';
 import { statSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { basename, join, dirname, relative, resolve, sep } from 'node:path';
@@ -12,6 +12,55 @@ import { findSolutionDir } from './solution.js';
 
 export function defaultGlobalDir(): string {
   return join(homedir(), '.o4c');
+}
+
+/**
+ * Where secrets go: API keys, tokens, anything that must not leave the machine. One place per
+ * scope - the trusted project's own `.o4c/private/`, and `~/.o4c/private/` for keys that are the
+ * same in every project.
+ *
+ * It is kept out of git by `ensureO4cGitignore`, which writes a `.gitignore` inside `.o4c/` itself
+ * rather than editing the project's root one: self-contained, so the guarantee holds in a project
+ * that has no `.gitignore`, one that is generated, or one nobody wants o4c writing to.
+ */
+export function privateDirFor(projectRoot: string | undefined, globalDir: string = defaultGlobalDir()): string {
+  return projectRoot ? join(projectRoot, '.o4c', 'private') : join(globalDir, 'private');
+}
+
+/**
+ * What `.o4c/.gitignore` must contain. `private/` is the secrets directory above;
+ * `config.local.json` is the personal config, which credentials.ts already writes keys into and
+ * which the code has always described as "always gitignored" - true until now only because o4c's
+ * own repository happens to list `.o4c/` in its root ignore file. Any other project that adopted
+ * o4c got a committable file with keys in it.
+ */
+export const O4C_GITIGNORE_LINES: readonly string[] = ['private/', 'config.local.json'];
+
+const O4C_GITIGNORE_HEADER = '# Written by o4c: these hold secrets and must never be committed.';
+
+/**
+ * Makes sure `<o4cDir>/.gitignore` ignores everything in `O4C_GITIGNORE_LINES`.
+ *
+ * Adds only what is missing and never rewrites or reorders what is already there - the file is the
+ * user's once it exists, and a project may have added its own rules. Idempotent, so it is safe to
+ * call on every startup, which is what retro-fits the guarantee onto projects that trusted o4c
+ * before this existed. Never throws: failing to write an ignore file must not stop a session.
+ */
+export async function ensureO4cGitignore(o4cDir: string): Promise<void> {
+  const path = join(o4cDir, '.gitignore');
+  try {
+    const existing = (await readIfExists(path)) ?? '';
+    const present = new Set(existing.split(/\r?\n/).map((l) => l.trim()));
+    const missing = O4C_GITIGNORE_LINES.filter((l) => !present.has(l));
+    if (missing.length === 0) return;
+    const body = existing.trim()
+      ? `${existing.replace(/\s*$/, '')}\n${missing.join('\n')}\n`
+      : `${O4C_GITIGNORE_HEADER}\n${missing.join('\n')}\n`;
+    await mkdir(o4cDir, { recursive: true });
+    await writeFile(path, body, 'utf-8');
+  } catch {
+    // An unwritable .o4c is already reported elsewhere; a missing ignore file is not worth a crash.
+  }
 }
 
 /** Where this run's sessions should live: the trusted project's own pool, or the global fallback. */
@@ -265,6 +314,7 @@ export async function ensureTrusted(
   }
 
   await mkdir(join(cwd, '.o4c'), { recursive: true });
+  await ensureO4cGitignore(join(cwd, '.o4c'));
   // Copy-on-trust seeding: the new local config.json starts as a copy of the current global one
   // (deep-merged with profileBundle on top, if a profile was selected), so /set-*/config-*
   // local and global start identical (or global-plus-profile) for this project. configGlobalDir

@@ -41,7 +41,7 @@ import { loadO4cIgnore, o4cIgnoreComponent } from './tools/o4cIgnore.js';
 import { subdirInstructionsComponent } from './session/instructionFiles.js';
 import { createRememberTool, memoriesComponent, openGlobalMemories, setActiveMemoryStores, type MemoryStores } from './session/memories.js';
 import { setRecentTasksSource } from './session/reflect.js';
-import { chooseWorkDir, ensureTrusted, findProjectRootSync, isHomeDir, logsDirFor, resolveO4cMd, sessionsDirFor, usageFileFor, toolOutputDirFor } from './session/projectContext.js';
+import { chooseWorkDir, defaultGlobalDir, ensureO4cGitignore, ensureTrusted, findProjectRootSync, isHomeDir, logsDirFor, resolveO4cMd, sessionsDirFor, usageFileFor, toolOutputDirFor } from './session/projectContext.js';
 import { recordLifecycle } from './lifecycleLog.js';
 import { globalUsageFile, UsageStore } from './session/usageStore.js';
 import { latestSession, noModelLabel, startupLine } from './session/sessionExtras.js';
@@ -641,6 +641,10 @@ program
     const cwd = process.cwd();
     const { trusted, projectRoot } = await ensureTrusted(cwd, undefined, undefined, opts.profile);
     recordLifecycle(lifecycleDir, 'trusted', { trusted, projectRoot });
+    // Every startup, not just the one that trusts the project: this is what retro-fits the ignore
+    // file onto projects that o4c set up before it wrote one. Idempotent and never throws.
+    await ensureO4cGitignore(defaultGlobalDir());
+    if (projectRoot) await ensureO4cGitignore(join(projectRoot, '.o4c'));
     const projectContext = trusted ? await resolveO4cMd(cwd, projectRoot) : '';
     // E20: a /database-restore scheduled by the last process, before anything opens a database.
     let restoreNote: string | undefined;
