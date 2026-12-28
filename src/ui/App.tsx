@@ -51,7 +51,7 @@ import {
   type PlanItemOp,
 } from './planPicker.js';
 import { PlanRuleError, formatPlanNo } from '../session/planStore.js';
-import { SelectList, commandLeadLength } from './SelectList.js';
+import { SelectList, commandLeadLength, partsFromLabel } from './SelectList.js';
 import { TAB_USED_KEY } from './tabHint.js';
 import { dbDirFor, plansDirFor, toolOutputDirFor } from '../session/projectContext.js';
 import { listDatabases, openReadOnly, recordDetail, recordRows, rowsTitle, schemaDetail, tableRows } from './dbBrowser.js';
@@ -5414,13 +5414,12 @@ export function App({
           borderColor={highlightColor}
           onSelect={handleChoiceSelect}
           onCancel={handleChoiceCancel}
-          rowText={(r) => r.label}
+          rowParts={(r) => partsFromLabel(r.label)}
           // A list of commands (/all, /settings, /set-pinnedcommands...) looks like the "/" menu:
-          // brighter command names and the same selected-row fill. Other lists keep their look.
-          rowLeadLength={(r) => commandLeadLength(r.label)}
-          leadColor={theme.text}
+          // brighter command names and the same selected-row fill. Other lists keep their look, so
+          // only a command list colors its name column.
           {...(choicePicker.rows.some((r) => commandLeadLength(r.label) > 0)
-            ? { selectedBackground: SELECTED_ROW_BACKGROUND, selectedTextColor: SELECTED_ROW_TEXT }
+            ? { leadColor: theme.text, selectedBackground: SELECTED_ROW_BACKGROUND, selectedTextColor: SELECTED_ROW_TEXT }
             : {})}
         />
       ) : familyOpen ? (
@@ -5448,7 +5447,8 @@ export function App({
           selectedTextColor={SELECTED_ROW_TEXT}
           onSelect={(c) => runCommand(`${endpointArg.command} ${c.name}`)}
           onCancel={handlePaletteCancel}
-          rowText={(c) => c.label}
+          rowParts={(c) => partsFromLabel(c.label)}
+          leadColor={theme.text}
         />
       ) : null}
       {queuedPreview.map((q, i) => (

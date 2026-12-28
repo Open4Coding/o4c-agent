@@ -32,9 +32,8 @@ export function CommandPalette({ commands, onSelect, onCancel, highlightColor }:
       selectedTextColor={SELECTED_ROW_TEXT}
       onSelect={onSelect}
       onCancel={onCancel}
-      rowText={(c) => `${names(c)} — ${c.description}`}
+      rowParts={(c) => ({ name: names(c), description: c.description })}
       // The command names a little brighter than the terminal's normal text; explanations unchanged.
-      rowLeadLength={(c) => names(c).length}
       leadColor={theme.text}
     />
   );

@@ -438,6 +438,20 @@ const THINK_HEAD_MARK = `HEADMARK the first thing it reasoned${'\n'}`;
 const THINK_TAIL_MARK = `TAILMARK the last thing it reasoned${'\n'}`;
 const ANSWER_MARK = `ANSWERMARK the answer${'\n'}`;
 
+/**
+ * A two-column picker row on screen: its name and its description, whatever width the list padded
+ * between them. SelectList aligns every description to a column computed from the whole item set,
+ * so the gap is not a fixed string and an exact-text `includes` would pin the test to today's
+ * longest name.
+ */
+function hasRow(text: string, name: string, description: string): boolean {
+  return text.replace(/\s+/g, ' ').includes(`${name} ${description}`);
+}
+
+function anyFrameHasRow(frames: string[], name: string, description: string): boolean {
+  return frames.some((f) => hasRow(f, name, description));
+}
+
 function anyFrameIncludes(frames: string[], text: string): boolean {
   return frames.some((f) => f.includes(text));
 }
@@ -759,10 +773,10 @@ test('typing "/endpoint " drops down the endpoint names, narrowing as you type; 
     );
     const { stdin, frames, restartCalls } = await setup({ dir, configGlobalDir });
     await type(stdin, '/endpoint ');
-    await waitFor(() => anyFrameIncludes(frames, 'amd-q8 - local server at http://box:8741'));
+    await waitFor(() => anyFrameHasRow(frames, 'amd-q8', 'local server at http://box:8741'));
     // The harness runs on the `mock` provider, so no row is marked "(in use)" here.
-    assert.ok(anyFrameIncludes(frames, 'local - your own model server'), '/endpoint also offers the built-ins');
-    assert.ok(anyFrameIncludes(frames, 'bedrock - openai.gpt-oss-20b-1:0'));
+    assert.ok(anyFrameHasRow(frames, 'local', 'your own model server'), '/endpoint also offers the built-ins');
+    assert.ok(anyFrameHasRow(frames, 'bedrock', 'openai.gpt-oss-20b-1:0'));
     await type(stdin, 'amd-q4');
     await waitFor(() => !(frames.at(-1) ?? '').includes('amd-q8 - local server'));
     stdin.write(ENTER);
@@ -788,10 +802,10 @@ test('typing "/endpoint-close " lists only local endpoints', async () => {
     );
     const { stdin, frames } = await setup({ dir, configGlobalDir });
     await type(stdin, '/endpoint-close ');
-    await waitFor(() => anyFrameIncludes(frames, 'amd-q8 - local server at http://box:8741'));
+    await waitFor(() => anyFrameHasRow(frames, 'amd-q8', 'local server at http://box:8741'));
     const last = frames.at(-1) ?? '';
-    assert.ok(!last.includes('bedrock - '), 'a hosted endpoint has no model to close');
-    assert.ok(!last.includes('anthropic - the Claude API'));
+    assert.ok(!last.includes('bedrock'), 'a hosted endpoint has no model to close');
+    assert.ok(!last.includes('anthropic'));
   });
 });
 
@@ -2664,7 +2678,7 @@ test('/set-steplimit: shows the limit, sets it for the next turn (the picker off
 
     await submit(stdin, 'scan everything');
     await waitFor(() => (lastFrame() ?? '').includes('The model has taken 3 steps this turn'));
-    assert.ok((lastFrame() ?? '').includes('Continue - allow another 3 steps'));
+    assert.ok(hasRow(lastFrame() ?? '', 'Continue', 'allow another 3 steps'));
     stdin.write(ESCAPE);
     await waitFor(() => !(lastFrame() ?? '').includes('The model has taken 3 steps this turn'));
 
@@ -4383,9 +4397,9 @@ test('/view-plan: pick a plan, then View (checklist last) / View full / Make act
 
       await submit(stdin, '/view-plan');
       await waitFor(() => anyFrameIncludes(frames, 'Choose a plan'));
-      assert.ok(anyFrameIncludes(frames, '0002 Export Plans - open, 0 of 1 items finished - Write plans out as markdown.'));
+      assert.ok(anyFrameHasRow(frames, '0002 Export Plans', 'open, 0 of 1 items finished - Write plans out as markdown.'));
       stdin.write(ENTER);
-      await waitFor(() => anyFrameIncludes(frames, 'View - summary, then the checklist'));
+      await waitFor(() => anyFrameHasRow(frames, 'View', 'summary, then the checklist'));
       stdin.write(ENTER);
       await waitFor(() => anyFrameSays(frames, 'Current: item 1 of 1 - Write exportPlan'));
       assert.ok(!anyFrameIncludes(frames, 'BODY-ONLY-IN-FULL'), 'the default view shows the summary, not the body');
@@ -4393,7 +4407,7 @@ test('/view-plan: pick a plan, then View (checklist last) / View full / Make act
       await submit(stdin, '/view-plan');
       await waitFor(() => anyFrameIncludes(frames, 'Choose a plan'));
       stdin.write(ENTER);
-      await waitFor(() => anyFrameIncludes(frames, 'View full - the whole plan'));
+      await waitFor(() => anyFrameHasRow(frames, 'View full', 'the whole plan'));
       stdin.write(DOWN);
       await tick(30);
       stdin.write(ENTER);
@@ -4448,7 +4462,7 @@ test('/view-plan Export writes the two files into the project and says where', a
       await submit(stdin, '/view-plan');
       await waitFor(() => anyFrameIncludes(frames, 'Choose a plan'));
       stdin.write(ENTER);
-      await waitFor(() => anyFrameIncludes(frames, 'Export - write it to .o4c/plans/'));
+      await waitFor(() => anyFrameHasRow(frames, 'Export', 'write it to .o4c/plans/'));
       for (let i = 0; i < 4; i++) {
         stdin.write(DOWN);
         await tick(30);
@@ -4473,7 +4487,7 @@ test('/view-plan Checklist: an item opens in full, then moves without a model ca
         await submit(stdin, '/view-plan');
         await waitFor(() => anyFrameIncludes(frames, 'Choose a plan'));
         stdin.write(ENTER);
-        await waitFor(() => anyFrameIncludes(frames, 'Checklist - open an item'));
+        await waitFor(() => anyFrameHasRow(frames, 'Checklist', 'open an item'));
         for (let i = 0; i < 2; i++) {
           stdin.write(DOWN);
           await tick(30);
@@ -4496,7 +4510,7 @@ test('/view-plan Checklist: an item opens in full, then moves without a model ca
 
       await openEdit();
       stdin.write(ENTER); // item 1 (beta)
-      await waitFor(() => anyFrameIncludes(frames, 'Reword - edit its text'));
+      await waitFor(() => anyFrameHasRow(frames, 'Reword', 'edit its text'));
       stdin.write(DOWN);
       await tick(30);
       stdin.write(ENTER); // Reword
@@ -4602,7 +4616,7 @@ test('/setup (I2) looks for servers, offers them with "another server" and Anthr
     await submit(stdin, '/setup');
     await waitFor(() => anyFrameIncludes(frames, 'Looking for a model server'));
     await waitFor(() => (lastFrame() ?? '').includes('Which model should o4c use?'), 15000);
-    assert.ok((lastFrame() ?? '').includes('Another server - type its URL'));
+    assert.ok(hasRow(lastFrame() ?? '', 'Another server', 'type its URL'));
     await tick(150);
     stdin.write(ESCAPE);
     await waitFor(() => anyFrameIncludes(frames, 'Setup cancelled - nothing changed'));
@@ -4669,7 +4683,7 @@ test('a bare /datagraph opens an on/off list under the input box; picking off hi
     const { lastFrame, stdin } = await setup({ dir, codeGraph });
     await submit(stdin, '/datagraph');
     assert.match(lastFrame() ?? '', /Code Graph for the model/);
-    assert.match(lastFrame() ?? '', /on - the model gets the code_graph tool.*\(current\)/);
+    assert.match(lastFrame() ?? '', /on\s+the model gets the code_graph tool.*\(current\)/);
     stdin.write(DOWN);
     await new Promise((r) => setTimeout(r, 50));
     stdin.write(ENTER);
@@ -4678,7 +4692,7 @@ test('a bare /datagraph opens an on/off list under the input box; picking off hi
     assert.match(lastFrame() ?? '', /Code Graph off - the next request uses grep, glob and read only/);
 
     await submit(stdin, '/datagraph');
-    assert.match(lastFrame() ?? '', /off - grep, glob and read only.*\(current\)/);
+    assert.match(lastFrame() ?? '', /off\s+grep, glob and read only.*\(current\)/);
     stdin.write(ESCAPE);
     await new Promise((r) => setTimeout(r, 100));
     assert.deepEqual(calls, [false]);

@@ -14,6 +14,43 @@ export const CONTINUATION_INDENT = 4;
 /** Border (2) plus one cell of padding on each side (2): what the list box takes from the terminal width. */
 export const LIST_CHROME_WIDTH = 4;
 
+/** Cells between the longest name and the description column in an aligned (two-column) list. */
+export const NAME_GAP = 2;
+
+/**
+ * The widest the name column may grow. Without a cap, one outlier would push every description so
+ * far right that little readable width is left: the "/" menu's longest row is
+ * `/config-contextwindow-modelinitiatedsearches` at 44 cells, which alone would halve the room for
+ * all 103 descriptions. A name at or past the cap overhangs its own row instead, so it costs that
+ * row alone rather than all the others.
+ *
+ * 20 is chosen from the real command set: only 9 of 103 names reach past it, while a wider column
+ * pushed the longest description (`/endpoint-add`) to a fourth line and broke the 3-line budget
+ * that src/test/pickerRows.test.ts enforces.
+ */
+export const MAX_NAME_COLUMN = 20;
+
+/**
+ * Where the description column sits for a list of these names: the widest of them (capped at
+ * `MAX_NAME_COLUMN`) plus `NAME_GAP`. Measured over every item, not just the visible window, so the
+ * column does not shift as the list scrolls.
+ */
+export function descriptionColumn(names: Iterable<string>, limit: number = MAX_NAME_COLUMN): number {
+  let widest = 0;
+  for (const name of names) widest = Math.max(widest, stringWidth(name));
+  return Math.min(widest, limit) + NAME_GAP;
+}
+
+/**
+ * One aligned row: the name, padded so its description begins exactly at `column` cells in. A name
+ * that already reaches the column keeps a single space before its description - that row runs long
+ * rather than every other row losing width to it. A row with no description is just its name.
+ */
+export function alignRow(name: string, description: string, column: number): string {
+  if (description === '') return name;
+  return name + ' '.repeat(Math.max(1, column - stringWidth(name))) + description;
+}
+
 /**
  * Wraps one row's text into lines: the first line has `firstWidth` cells of room, every later line
  * `continuationWidth`. Greedy word wrap measured in terminal cells (wide characters count double); a word
@@ -60,9 +97,21 @@ export function wrapRow(text: string, firstWidth: number, continuationWidth: num
 export interface SelectListProps<T> {
   items: readonly T[];
   getKey: (item: T) => string;
-  /** The row's plain text. The list wraps it itself (see `wrapRow`) and draws the `> ` marker, so a
-   * caller never renders a marker or controls the wrapping. */
-  rowText: (item: T) => string;
+  /** The row's plain text, for a list whose rows are not a name/description pair. The list wraps it
+   * itself (see `wrapRow`) and draws the `> ` marker, so a caller never renders a marker or controls
+   * the wrapping. Ignored when `rowParts` is given. */
+  rowText?: (item: T) => string;
+  /**
+   * The row as a name and its description - the shape every menu of named things should use. The
+   * list pads each name to a column computed from the whole item set, so **every description in the
+   * list starts at the same column** and wrapped description lines hang there too, instead of each
+   * row's description starting wherever its own name happened to end.
+   *
+   * Preferred over `rowText`: it is what makes the pickers look like one another rather than each
+   * being spaced by hand. Supplying it also colors the name via `leadColor` automatically, so a
+   * caller does not need `rowLeadLength`.
+   */
+  rowParts?: (item: T) => { name: string; description: string };
   /** Color for all of a row's lines (a mode's own color, the highlight color on the selected row).
    * Default: the terminal's normal color. */
   rowColor?: (item: T, selected: boolean) => string | undefined;
@@ -90,6 +139,20 @@ export interface SelectListProps<T> {
 const DEFAULT_MAX_VISIBLE = 20;
 
 /**
+ * Splits a label that already carries its own `name - description` (or `name — description`) into
+ * the two columns. The many one-string lists built inline for `pickChoice` then line up like the
+ * purpose-built pickers without every call site being rewritten.
+ *
+ * Splits at the FIRST separator that has a space on each side, so a hyphen inside a name
+ * (`qwen3.8-27b`, `/set-mouse`) is not mistaken for one. A label with no separator is all name,
+ * which draws exactly as it did before.
+ */
+export function partsFromLabel(label: string): { name: string; description: string } {
+  const match = /^(.*?) (?:—|-) (.*)$/s.exec(label);
+  return match ? { name: match[1], description: match[2] } : { name: label, description: '' };
+}
+
+/**
  * How long the command name is at the start of a row's text (`/set-mouse - ...`, or after a
  * `[x] ` / `[ ] ` checkbox), for `rowLeadLength`; 0 when the row does not start with a command.
  */
@@ -113,6 +176,7 @@ export function SelectList<T>({
   items,
   getKey,
   rowText,
+  rowParts,
   rowColor,
   rowLeadLength,
   leadColor,
@@ -170,6 +234,11 @@ export function SelectList<T>({
   }
 
   const inner = Math.max(MARKER_WIDTH + 1, columns - LIST_CHROME_WIDTH);
+  // Over every item, not just the visible window, so the column stays put while the list scrolls.
+  const descCol = rowParts ? descriptionColumn(items.map((item) => rowParts(item).name)) : 0;
+  // An aligned row's wrapped lines hang under its description rather than at the flat indent a
+  // single-string row uses, so the description reads as one block in the second column.
+  const hangIndent = rowParts ? MARKER_WIDTH + descCol : CONTINUATION_INDENT;
   const visible = items.slice(scrollOffset, scrollOffset + maxVisible);
   const moreAbove = scrollOffset;
   const moreBelow = Math.max(0, items.length - (scrollOffset + maxVisible));
@@ -186,8 +255,12 @@ export function SelectList<T>({
         const isSelected = scrollOffset + i === selectedIndex;
         const color = rowColor?.(item, isSelected);
         const filled = isSelected && selectedBackground !== undefined;
-        const lines = wrapRow(rowText(item), inner - MARKER_WIDTH, inner - CONTINUATION_INDENT);
-        const lead = !isSelected && leadColor && rowLeadLength ? rowLeadLength(item) : 0;
+        const parts = rowParts?.(item);
+        const text = parts ? alignRow(parts.name, parts.description, descCol) : (rowText?.(item) ?? '');
+        const lines = wrapRow(text, inner - MARKER_WIDTH, Math.max(1, inner - hangIndent));
+        // An aligned row colors exactly its name; otherwise the caller says how much of the row is one.
+        const leadLength = parts ? parts.name.length : rowLeadLength?.(item);
+        const lead = !isSelected && leadColor && leadLength ? leadLength : 0;
         return (
           <Box key={getKey(item)} flexDirection="column">
             {lines.map((line, lineIndex) => (
@@ -197,7 +270,7 @@ export function SelectList<T>({
                 backgroundColor={filled ? selectedBackground : undefined}
                 inverse={isSelected && !filled}
               >
-                {lineIndex === 0 ? (isSelected ? '> ' : '  ') : ' '.repeat(CONTINUATION_INDENT)}
+                {lineIndex === 0 ? (isSelected ? '> ' : '  ') : ' '.repeat(hangIndent)}
                 {lineIndex === 0 && lead > 0 ? (
                   <>
                     <Text color={leadColor}>{line.slice(0, lead)}</Text>

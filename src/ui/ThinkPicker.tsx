@@ -42,13 +42,13 @@ export function ThinkPicker({ currentLevel, caps, onSelect, onCancel, highlightC
       borderColor={highlightColor}
       onSelect={(i) => onSelect(i.level)}
       onCancel={onCancel}
-      rowText={(i) => {
+      rowParts={(i) => {
         const effective = effectiveThinkLevel(i.level, caps);
         // Only ever appended when the model genuinely cannot deliver the row's own level - on a
         // model with the full set (anything with a reasoning budget) no row carries this at all.
         const fallback = effective === i.level ? '' : ` (this model: ${THINK_LEVEL_INFO[effective].label})`;
         const current = i.level === currentLevel ? ' (current)' : '';
-        return `${i.label} — ${i.description}${fallback}${current}`;
+        return { name: i.label, description: `${i.description}${fallback}${current}` };
       }}
     />
   );
@@ -143,13 +143,13 @@ export function ThinkScopePicker({
       borderColor={highlightColor}
       onSelect={(r) => onSelect(r.choice)}
       onCancel={onCancel}
-      rowText={(r) => {
+      rowParts={(r) => {
         if (r.choice === 'default') {
-          return `${r.label} — ${r.description}${storedLevel === undefined ? ' (current)' : ''}`;
+          return { name: r.label, description: `${r.description}${storedLevel === undefined ? ' (current)' : ''}` };
         }
         const effective = effectiveThinkLevel(r.choice, caps);
         const note = effective === r.choice ? '' : ` (this model: ${THINK_LEVEL_INFO[effective].label})`;
-        return `${r.label} — ${r.description}${note}${r.choice === storedLevel ? ' (current)' : ''}`;
+        return { name: r.label, description: `${r.description}${note}${r.choice === storedLevel ? ' (current)' : ''}` };
       }}
     />
   );

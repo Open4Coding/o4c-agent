@@ -37,11 +37,10 @@ export function CommandFamilyPicker({
       borderColor={highlightColor}
       onSelect={onSelect}
       onCancel={onCancel}
-      rowText={(c) => `${c.name} — ${c.description}`}
+      rowParts={(c) => ({ name: c.name, description: c.description })}
       // The same look as the "/" menu: brighter command names, the same selected-row fill.
       selectedBackground={SELECTED_ROW_BACKGROUND}
       selectedTextColor={SELECTED_ROW_TEXT}
-      rowLeadLength={(c) => c.name.length}
       leadColor={theme.text}
     />
   );

@@ -49,7 +49,10 @@ export function SessionPicker({ sessions, onSelect, onCancel, highlightColor }: 
       onSelect={(s) => onSelect(s.id)}
       onCancel={onCancel}
       emptyMessage="No saved sessions to resume."
-      rowText={(s) => `${sortableTimestamp(s.updatedAt)} — ${relativeTime(s.updatedAt)} — ${s.title} (${s.messageCount} messages)`}
+      rowParts={(s) => ({
+        name: sortableTimestamp(s.updatedAt),
+        description: `${relativeTime(s.updatedAt)} — ${s.title} (${s.messageCount} messages)`,
+      })}
     />
   );
 }

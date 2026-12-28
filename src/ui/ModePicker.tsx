@@ -26,7 +26,7 @@ export function ModePicker({ currentMode, onSelect, onCancel, highlightColor }: 
       borderColor={highlightColor}
       onSelect={(m) => onSelect(m.mode)}
       onCancel={onCancel}
-      rowText={(m) => `${m.label} — ${m.description}${m.mode === currentMode ? ' (current)' : ''}`}
+      rowParts={(m) => ({ name: m.label, description: `${m.description}${m.mode === currentMode ? ' (current)' : ''}` })}
     />
   );
 }

@@ -80,7 +80,7 @@ export function SessionViewPicker({
       borderColor={highlightColor}
       onSelect={(r) => onSelect(r.choice)}
       onCancel={onCancel}
-      rowText={(r) => `${r.label} — ${r.description}${r.choice === currentValue ? ' (current)' : ''}`}
+      rowParts={(r) => ({ name: r.label, description: `${r.description}${r.choice === currentValue ? ' (current)' : ''}` })}
     />
   );
 }

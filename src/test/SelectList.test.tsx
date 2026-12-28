@@ -216,7 +216,7 @@ test('the /set and /config list brightens command names like the "/" menu', asyn
       <CommandFamilyPicker title="/set commands" commands={commands} onSelect={() => {}} onCancel={() => {}} highlightColor="#CD7F32" />,
     );
     const row = lastFrame()!.split('\n').find((l) => l.includes('/set-notify'))!;
-    assert.match(row, /\x1b\[38;2;255;248;220m\/set-notify\x1b\[39m — how o4c/);
+    assert.match(row, /\x1b\[38;2;255;248;220m\/set-notify\x1b\[39m\s+how o4c/);
   } finally {
     chalk.level = before;
   }
